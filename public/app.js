@@ -40,7 +40,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function miniBoard(p){if(!p.puzzle||!p.positions?.length)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';const lines=p.puzzle.lines.map(l=>{const a=p.positions[l.a],b=p.positions[l.b];return '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+l.color+'" stroke-width="16" stroke-linecap="round"/>'}).join('');const nodes=p.positions.map((n,i)=>'<circle cx="'+n.x+'" cy="'+n.y+'" r="24" fill="'+p.puzzle.lines[Math.min(i,p.puzzle.lines.length-1)].color+'" stroke="#fff" stroke-width="6"/>').join('');return '<svg class="mini-board" viewBox="0 0 1000 700">'+lines+nodes+'</svg>'}
 async function renderState(incoming){
   try{
-    state=incoming||await api('/api/state');const list=state.players||[];
+    state=incoming||await api('/api/state');const threadInput=$('threadCount');if(threadInput&&document.activeElement!==threadInput)threadInput.value=state.threadCount||12;const list=state.players||[];
     $('watchPlayers').innerHTML=list.map(p=>'<div class="playerline"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · التقاطعات '+(p.intersections??'—')+' · الحركات '+(p.moves||0)+' · '+(p.elapsedMs==null?'—':fmt(p.elapsedMs))+'</small></div>').join('')||'<p>لا يوجد لاعبون بعد.</p>';
     if(!$('adminPanel').classList.contains('hidden')){
       $('adminOverview').innerHTML='<div>حالة الجولة: <b>'+status(state.status)+'</b></div><div>رقم الجولة: <b>'+(state.round||0)+'</b></div><div>عدد الخيوط: <b>'+(state.threadCount||12)+'</b></div><div>عدد اللاعبين: <b>'+list.length+'</b></div>';
