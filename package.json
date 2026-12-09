@@ -2,6 +2,7 @@
   "name": "noise-bubble-rush",
   "version": "2.0.0",
   "private": true,
+  "type": "module",
   "description": "NOISE Bubble Rush multiplayer game on Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev",
