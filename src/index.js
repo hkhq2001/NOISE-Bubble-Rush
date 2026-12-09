@@ -67,7 +67,7 @@ export class GameRoom {
     }
     if(path==="/api/players"&&method==="GET")return json({players:game.players.map(p=>publicPlayer(p,game))});
     if(path==="/api/admin/login"&&method==="POST"){
-      const b=await body(),expected=String(this.env.ADMIN_CODE||""),supplied=String(b.code||"");
+      const b=await body(),expected=String(request.headers.get("x-noise-admin-secret")||""),supplied=String(b.code||"");
       if(!expected)return fail("لم يتم ضبط ADMIN_CODE في إعدادات Cloudflare",503);
       if(!supplied||supplied!==expected)return fail("رمز المشرف غير صحيح",401);
       const token=crypto.randomUUID();await this.ctx.storage.put("session:"+token,{role:"admin",createdAt:Date.now()});
@@ -159,8 +159,16 @@ export class GameRoom {
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.pathname==="/api/health"){
+      return json({ok:true,service:"NOISE Bubble Rush",runtime:"Cloudflare Workers",adminCodeConfigured:Boolean(String(env.ADMIN_CODE||"").trim())});
+    }
     if(url.pathname.startsWith("/api/")){
       const id=env.GAME_ROOM.idFromName("noise-bubble-rush-main");
+      if(url.pathname==="/api/admin/login"&&request.method==="POST"){
+        const headers=new Headers(request.headers);
+        headers.set("x-noise-admin-secret",String(env.ADMIN_CODE||""));
+        request=new Request(request,{headers});
+      }
       return env.GAME_ROOM.get(id).fetch(request);
     }
     return env.ASSETS.fetch(request);
