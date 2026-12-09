@@ -1,194 +1,58 @@
 const $=id=>document.getElementById(id);
-let state={},player=null,startAt=0,baseElapsed=0,tick=null,paths=[],activePath=null,puzzle=null,dragging=false,liveSocket=null;
-function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
-function show(id){
-  ['home','player','admin','watch'].forEach(x=>$(x).classList.toggle('hidden',x!==id));
-  if(id==='player')loadNames();if(id==='watch')renderState();if(id==='admin')restoreAdmin();
-}
-async function api(url,opts={}){
-  const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});
-  let j={};try{j=await r.json()}catch{}
-  if(!r.ok)throw Error(j.error||'حدث خطأ');return j;
-}
-async function loadNames(){
-  try{const j=await api('/api/players');$('playerNames').innerHTML='';
-    j.players.forEach(p=>{const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>enter(p.id);$('playerNames').append(b)});
-  }catch(e){toast(e.message)}
-}
-async function enter(id){
-  try{
-    const j=await api('/api/player/enter',{method:'POST',body:JSON.stringify({id})});
-    player=j.player;puzzle=j.puzzle;paths=Array.isArray(j.paths)?j.paths:[];
-    $('playerNames').classList.add('hidden');$('playerGame').classList.remove('hidden');
-    $('playerTitle').textContent='أهلًا '+player.name;drawBoard();paintPaths();syncPlayerStatus(j.gameStatus,player.elapsedMs);renderErrors();
-    connectLive();
-  }catch(e){toast(e.message)}
-}
-function syncPlayerStatus(s,elapsed=0){
-  clearInterval(tick);tick=null;state.status=s;baseElapsed=Number(elapsed)||0;
-  if(s==='running')startTimer(baseElapsed);
-  else $('timer').textContent=s==='paused'?'متوقفة':s==='lobby'?'بانتظار بدء الجولة':fmt(baseElapsed);
-}
-function startTimer(elapsed=0){
-  clearInterval(tick);baseElapsed=Number(elapsed)||0;startAt=Date.now();
-  const update=()=>$('timer').textContent=fmt(baseElapsed+Date.now()-startAt);
-  update();tick=setInterval(update,250);
-}
+let state={},player=null,puzzle=null,positions=[],timerTick=null,timerStart=0,elapsedBase=0,liveSocket=null,dragNode=null,saveTimer=null,saving=false,savePending=false,lastGameStatus=null;
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2600)}
+function show(id){['home','player','admin','watch'].forEach(x=>$(x).classList.toggle('hidden',x!==id));if(id==='player'&&!player)loadNames();if(id==='watch')renderState();if(id==='admin')restoreAdmin()}
+async function api(url,opts={}){const r=await fetch(url,{...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||'حدث خطأ');return j}
+async function loadNames(){try{const j=await api('/api/players');$('playerNames').innerHTML='';j.players.forEach(p=>{const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>enter(p.id);$('playerNames').append(b)});if(!j.players.length)$('playerNames').textContent='لم يضف المشرف أي لاعبين بعد.'}catch(e){toast(e.message)}}
+async function enter(id){try{const j=await api('/api/player/enter',{method:'POST',body:JSON.stringify({id})});player=j.player;puzzle=j.puzzle;positions=j.positions||[];$('playerNames').classList.add('hidden');$('playerGame').classList.remove('hidden');$('playerTitle').textContent='أهلًا '+player.name;show('player');$('playerNames').classList.add('hidden');if(puzzle)drawBoard();else $('gameHint').textContent='تم تسجيل دخولك. انتظر المشرف لبدء الجولة.';updatePlayerUI();connectLive()}catch(e){toast(e.message)}}
 function fmt(ms){const s=Math.floor(Math.max(0,ms)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function startTimer(ms=0){clearInterval(timerTick);elapsedBase=Number(ms)||0;timerStart=Date.now();const paint=()=>$('timer').textContent=fmt(elapsedBase+Date.now()-timerStart);paint();timerTick=setInterval(paint,250)}
+function stopTimer(label){clearInterval(timerTick);timerTick=null;if(label)$('timer').textContent=label}
+function updatePlayerUI(){if(!player)return;$('crossings').textContent=player.status==='finished'?'0':(player.intersections??'—');$('moves').textContent=player.moves||0;if(player.status==='finished'){$('gameHint').textContent='أحسنت! فككت جميع الخيوط وأنهيت اللغز.';stopTimer()}else if(state.status==='paused'){ $('gameHint').textContent='الجولة متوقفة مؤقتًا.';stopTimer('متوقفة')}else if(state.status==='running'){ $('gameHint').textContent='اسحب أي نقطة ملوّنة بإصبعك. الهدف: صفر تقاطعات.';if(!timerTick)startTimer(player.elapsedMs||0)}else $('gameHint').textContent='انتظر المشرف حتى يبدأ الجولة.'}
+function svgEl(name,attrs){const el=document.createElementNS('http://www.w3.org/2000/svg',name);Object.entries(attrs||{}).forEach(([k,v])=>el.setAttribute(k,String(v)));return el}
 function drawBoard(){
-  const b=$('board');b.style.gridTemplateColumns=`repeat(${puzzle.size},1fr)`;b.innerHTML='';
-  const ends={};puzzle.pairs.forEach((p,i)=>{ends[p.a]={color:p.c,pair:i,side:'a'};ends[p.b]={color:p.c,pair:i,side:'b'}});
-  for(let i=0;i<puzzle.size*puzzle.size;i++){
-    const c=document.createElement('div');c.className='cell';c.dataset.i=i;const endpoint=ends[i];
-    if(endpoint){c.classList.add('endpoint');c.dataset.pair=endpoint.pair;c.dataset.side=endpoint.side;
-      const d=document.createElement('div');d.className='bubble';d.style.background=`radial-gradient(circle at 30% 25%,white,${endpoint.color} 45%,${endpoint.color} 80%)`;c.append(d)}
-    c.addEventListener('pointerdown',onCellDown);c.addEventListener('pointerenter',onCellEnter);b.append(c);
-  }
-  b.onpointerup=onBoardUp;b.onpointercancel=onBoardUp;
-  toast('ابدأ من الفقاعة الأولى واسحب حتى الفقاعة المطابقة');
+  if(!puzzle)return;const board=$('board'),lineLayer=$('lineLayer'),nodeLayer=$('nodeLayer'),crossLayer=$('crossLayer');lineLayer.innerHTML='';nodeLayer.innerHTML='';if(crossLayer)crossLayer.innerHTML='';
+  puzzle.lines.forEach((line,i)=>{const el=svgEl('line',{x1:positions[line.a].x,y1:positions[line.a].y,x2:positions[line.b].x,y2:positions[line.b].y,stroke:line.color,'stroke-width':15,'stroke-linecap':'round',opacity:.95,'data-line':i});lineLayer.append(el)});
+  positions.forEach((p,i)=>{const g=svgEl('g',{'data-node':i,class:'node'});g.append(svgEl('circle',{cx:p.x,cy:p.y,r:43,fill:'transparent',class:'hit'}));g.append(svgEl('circle',{cx:p.x,cy:p.y,r:27,fill:puzzle.lines[Math.min(i,puzzle.lines.length-1)].color,stroke:'#fff','stroke-width':7,class:'knob'}));g.append(svgEl('circle',{cx:p.x-8,cy:p.y-9,r:7,fill:'#ffffffaa',class:'shine'}));nodeLayer.append(g)});
+  if(!board.dataset.bound){board.addEventListener('pointerdown',onPointerDown);board.addEventListener('pointermove',onPointerMove);board.addEventListener('pointerup',onPointerUp);board.addEventListener('pointercancel',onPointerUp);board.dataset.bound='1'}
+  paintBoard();
 }
-function onCellDown(e){
-  if(!player||player.status!=='playing'||state.status!=='running')return;
-  const el=e.currentTarget,idx=+el.dataset.i;if(el.dataset.side!=='a')return;
-  activePath={pairIndex:+el.dataset.pair,cells:[idx]};dragging=true;paintPaths();
+function paintBoard(){
+  if(!puzzle)return;const lines=$('lineLayer').children;
+  puzzle.lines.forEach((line,i)=>{const el=lines[i];if(!el)return;el.setAttribute('x1',positions[line.a].x);el.setAttribute('y1',positions[line.a].y);el.setAttribute('x2',positions[line.b].x);el.setAttribute('y2',positions[line.b].y)});
+  [...$('nodeLayer').children].forEach((g,i)=>{const p=positions[i];g.children[0].setAttribute('cx',p.x);g.children[0].setAttribute('cy',p.y);g.children[1].setAttribute('cx',p.x);g.children[1].setAttribute('cy',p.y);g.children[2].setAttribute('cx',p.x-8);g.children[2].setAttribute('cy',p.y-9)});
+  paintCrossings();
 }
-function visitCell(el){
-  if(!dragging||!activePath||!el?.classList?.contains('cell'))return;
-  const idx=+el.dataset.i,last=activePath.cells.at(-1);if(idx===last)return;
-  const size=puzzle.size,dr=Math.abs(Math.floor(idx/size)-Math.floor(last/size)),dc=Math.abs(idx%size-last%size);
-  if(dr+dc!==1||activePath.cells.includes(idx))return;
-  if(el.dataset.pair!==undefined&&+el.dataset.pair!==activePath.pairIndex)return;
-  if(paths.some(p=>p.cells.includes(idx)))return;
-  activePath.cells.push(idx);paintPaths();
-}
-function onCellEnter(e){visitCell(e.currentTarget)}
-function onBoardMove(e){
-  if(!dragging||!activePath)return;
-  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.cell');
-  if(el)visitCell(el);
-}
-async function onBoardUp(){
-  if(!dragging)return;dragging=false;if(!activePath)return;
-  const pair=puzzle.pairs[activePath.pairIndex],last=activePath.cells.at(-1);
-  if(last===pair.b){
-    paths=paths.filter(p=>p.pairIndex!==activePath.pairIndex);paths.push(activePath);
-    activePath=null;paintPaths();
-    if(paths.length===puzzle.pairs.length)await submitPuzzle();else await syncProgress(false);
-  }else{activePath=null;paintPaths();toast('المسار غير مكتمل؛ حاول من الفقاعة الأولى')}
-}
-function paintPaths(){
-  if(!puzzle)return;const colors={};
-  [...paths,...(activePath?[activePath]:[])].forEach(p=>p.cells.forEach(i=>colors[i]=puzzle.pairs[p.pairIndex].c));
-  document.querySelectorAll('.cell').forEach(el=>{const c=colors[+el.dataset.i];el.style.background=c?`${c}33`:'#f0eadf';el.style.boxShadow=c?`inset 0 0 0 2px ${c}`:'none'});
-}
-async function syncProgress(showMessage=false){
-  try{
-    const j=await api('/api/player/progress',{method:'POST',body:JSON.stringify({paths})});
-    player=j.player;renderErrors();
-    if(!j.valid){
-      paths=Array.isArray(player.paths)?player.paths:[];paintPaths();
-      if(j.reset){startTimer(0);toast('وصلت إلى 3 أخطاء؛ تمت إعادة لغزك وحدك من البداية')}
-      else toast(`المسار غير صحيح — الخطأ ${player.errors} من 3`);
-    }else if(showMessage&& !j.completed)toast('تم حفظ تقدمك');
-    if(j.completed){clearInterval(tick);tick=null;toast('أحسنت! أكملت اللغز بنجاح')}
-    return j;
-  }catch(e){toast(e.message);return null}
-}
-async function submitPuzzle(){
-  if(paths.length!==puzzle.pairs.length){
-    try{
-      const j=await api('/api/player/check',{method:'POST',body:'{}'});
-      player=j.player;paths=Array.isArray(player.paths)?player.paths:[];renderErrors();paintPaths();
-      if(j.reset){startTimer(0);toast('وصلت إلى 3 أخطاء؛ تمت إعادة لغزك وحدك من البداية')}
-      else toast(`الحل غير مكتمل — الخطأ ${player.errors} من 3`);
-    }catch(e){toast(e.message)}
-    return;
-  }
-  await syncProgress(false);
-}
-async function undoPath(){
-  if(!paths.length){toast('لا يوجد مسار للتراجع عنه');return}
-  paths.pop();paintPaths();await syncProgress(true);
-}
-function renderErrors(){if(player)$('errors').textContent=`${player.errors} / 3`}
-async function restoreAdmin(){
-  try{
-    const me=await api('/api/me'),yes=me.role==='admin';
-    $('adminLogin').classList.toggle('hidden',yes);$('adminPanel').classList.toggle('hidden',!yes);
-    if(yes){await renderState();connectLive()}
-  }catch(e){}
-}
-async function adminLogin(){
-  try{
-    await api('/api/admin/login',{method:'POST',body:JSON.stringify({code:$('adminCode').value})});
-    $('adminLogin').classList.add('hidden');$('adminPanel').classList.remove('hidden');$('adminCode').value='';
-    await renderState();connectLive();
-  }catch(e){toast(e.message)}
-}
-async function addPlayer(){
-  try{await api('/api/admin/players',{method:'POST',body:JSON.stringify({name:$('newName').value})});$('newName').value='';await renderState()}
-  catch(e){toast(e.message)}
-}
-async function adminAction(action){
-  try{
-    if(action==='start')await api('/api/admin/config',{method:'POST',body:JSON.stringify({difficulty:$('difficulty').value})});
-    await api('/api/admin/'+action,{method:'POST',body:'{}'});toast('تم تحديث الجولة');
-  }catch(e){toast(e.message)}
-}
+function crossPoint(a,b,c,d){const den=(a.x-b.x)*(c.y-d.y)-(a.y-b.y)*(c.x-d.x);if(Math.abs(den)<1e-7)return null;const t=((a.x-c.x)*(c.y-d.y)-(a.y-c.y)*(c.x-d.x))/den,u=-((a.x-b.x)*(a.y-c.y)-(a.y-b.y)*(a.x-c.x))/den;if(t<=0.005||t>=.995||u<=0.005||u>=.995)return null;return{x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)}}
+function paintCrossings(){const layer=$('crossLayer');if(!layer||!puzzle)return;layer.innerHTML='';for(let i=0;i<puzzle.lines.length;i++)for(let j=i+1;j<puzzle.lines.length;j++){const a=puzzle.lines[i],b=puzzle.lines[j],p=crossPoint(positions[a.a],positions[a.b],positions[b.a],positions[b.b]);if(p){layer.append(svgEl('circle',{cx:p.x,cy:p.y,r:17,fill:'#ff5364',stroke:'#fff','stroke-width':5,class:'cross-mark'}))}}}
+function onPointerDown(e){if(!player||player.status!=='playing'||state.status!=='running')return;const node=e.target.closest?.('[data-node]');if(!node)return;dragNode=Number(node.dataset.node);$('board').setPointerCapture(e.pointerId);e.preventDefault()}
+function onPointerMove(e){if(dragNode===null||!puzzle)return;const r=$('board').getBoundingClientRect();const x=(e.clientX-r.left)/r.width*1000,y=(e.clientY-r.top)/r.height*700;positions[dragNode]={x:Math.max(28,Math.min(972,x)),y:Math.max(28,Math.min(672,y))};paintBoard();if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(()=>savePositions(),220);e.preventDefault()}
+function onPointerUp(){if(dragNode===null)return;dragNode=null;if(saveTimer)clearTimeout(saveTimer);savePositions()}
+async function savePositions(){if(!player||!puzzle||player.status!=='playing'||state.status!=='running')return;if(saving){savePending=true;return}saving=true;savePending=false;try{const j=await api('/api/player/positions',{method:'POST',body:JSON.stringify({positions})});player=j.player;player.intersections=j.intersections;updatePlayerUI();if(j.completed){toast('أحسنت! أزلت جميع التقاطعات.')} }catch(e){toast(e.message)}finally{saving=false;if(savePending)savePositions()}}
+async function refreshMyPuzzle(){try{const me=await api('/api/me');if(me.role!=='player'||!me.player)return;player=me.player;state.status=me.gameStatus;if(me.puzzle){puzzle=me.puzzle;positions=me.positions||[];drawBoard();if(me.gameStatus==='running')startTimer(player.elapsedMs||0)}updatePlayerUI()}catch(e){}}
+async function restoreAdmin(){try{const me=await api('/api/me');const yes=me.role==='admin';$('adminLogin').classList.toggle('hidden',yes);$('adminPanel').classList.toggle('hidden',!yes);if(yes){await renderState();connectLive()}}catch(e){}}
+async function adminLogin(){try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({code:$('adminCode').value})});$('adminLogin').classList.add('hidden');$('adminPanel').classList.remove('hidden');$('adminCode').value='';await renderState();connectLive()}catch(e){toast(e.message)}}
+async function addPlayer(){try{await api('/api/admin/players',{method:'POST',body:JSON.stringify({name:$('newName').value})});$('newName').value='';await renderState()}catch(e){toast(e.message)}}
+async function adminAction(action){try{if(action==='start')await api('/api/admin/config',{method:'POST',body:JSON.stringify({difficulty:$('difficulty').value})});await api('/api/admin/'+action,{method:'POST',body:'{}'});toast('تم تحديث الجولة');await renderState()}catch(e){toast(e.message)}}
+async function removePlayer(id){try{await api('/api/admin/players/'+id,{method:'DELETE'});await renderState()}catch(e){toast(e.message)}}
+function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',waiting:'ينتظر',playing:'يفك التشابك',finished:'أنهى اللغز'})[s]||s}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function miniBoard(p){if(!p.puzzle||!p.positions?.length)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';const lines=p.puzzle.lines.map(l=>{const a=p.positions[l.a],b=p.positions[l.b];return '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+l.color+'" stroke-width="16" stroke-linecap="round"/>'}).join('');const nodes=p.positions.map((n,i)=>'<circle cx="'+n.x+'" cy="'+n.y+'" r="24" fill="'+p.puzzle.lines[Math.min(i,p.puzzle.lines.length-1)].color+'" stroke="#fff" stroke-width="6"/>').join('');return '<svg class="mini-board" viewBox="0 0 1000 700">'+lines+nodes+'</svg>'}
 async function renderState(incoming){
   try{
     state=incoming||await api('/api/state');const list=state.players||[];
-    $('watchPlayers').innerHTML=list.map(p=>`<div class="playerline"><span>${esc(p.name)}</span><small>${status(p.status)} · مسارات ${p.connectedPairs||0} · أخطاء ${p.totalErrors??p.errors??0} · إعادات ${p.resets||0} · ${p.elapsedMs==null?'—':fmt(p.elapsedMs)}</small></div>`).join('')||'<p>لا يوجد لاعبون بعد.</p>';
+    $('watchPlayers').innerHTML=list.map(p=>'<div class="playerline"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · التقاطعات '+(p.intersections??'—')+' · الحركات '+(p.moves||0)+' · '+(p.elapsedMs==null?'—':fmt(p.elapsedMs))+'</small></div>').join('')||'<p>لا يوجد لاعبون بعد.</p>';
     if(!$('adminPanel').classList.contains('hidden')){
-      $('adminOverview').innerHTML=`<div>حالة الجولة: <b>${status(state.status)}</b></div><div>رقم الجولة: <b>${state.round||0}</b></div><div>الصعوبة: <b>${esc(state.level||state.difficulty||'—')}</b></div><div>عدد اللاعبين: <b>${list.length}</b></div>`;
-      $('adminPlayers').innerHTML=list.map(p=>{
-        const routes=Array.isArray(p.paths)?p.paths.map(route=>`<div class="route-detail">المسار ${route.pairIndex+1}: ${route.cells.join(' ← ')}</div>`).join(''):'';
-        return `<div class="playerline admin-player"><div><b>${esc(p.name)}</b><small>${status(p.status)} · ${p.elapsedMs==null?'—':fmt(p.elapsedMs)} · الأخطاء ${p.totalErrors??p.errors??0} · الإعادات ${p.resets||0} · المسارات ${p.connectedPairs||0}</small>${routes}</div><button class="soft" onclick="removePlayer('${p.id}')">حذف</button></div>`;
-      }).join('')||'<p>لا يوجد لاعبون بعد.</p>';
+      $('adminOverview').innerHTML='<div>حالة الجولة: <b>'+status(state.status)+'</b></div><div>رقم الجولة: <b>'+(state.round||0)+'</b></div><div>الصعوبة: <b>'+esc(state.level||'—')+'</b></div><div>عدد اللاعبين: <b>'+list.length+'</b></div>';
+      $('adminPlayers').innerHTML=list.map(p=>'<article class="admin-player"><div class="admin-player-head"><b>'+esc(p.name)+'</b><span>'+status(p.status)+'</span></div><div class="admin-metrics">التقاطعات: <b>'+(p.intersections??'—')+'</b> · الحركات: <b>'+(p.moves||0)+'</b> · الوقت: <b>'+(p.elapsedMs==null?'—':fmt(p.elapsedMs))+'</b></div>'+miniBoard(p)+'<button class="soft" onclick="removePlayer(\''+p.id+'\')">حذف</button></article>').join('')||'<p>لا يوجد لاعبون بعد.</p>';
       const history=Array.isArray(state.history)?state.history:[];
-      $('adminHistory').innerHTML=history.slice().reverse().map(h=>`<div class="playerline"><b>جولة ${h.round} · ${esc(h.name)}</b><small>${fmt(h.elapsedMs)} · أخطاء ${h.errors||0} · إعادات ${h.resets||0}</small></div>`).join('')||'<p>لا توجد نتائج محفوظة بعد.</p>';
+      $('adminHistory').innerHTML=history.slice().reverse().map(h=>'<div class="playerline"><b>جولة '+h.round+' · '+esc(h.name)+'</b><small>'+fmt(h.elapsedMs)+' · الحركات '+(h.moves||0)+'</small></div>').join('')||'<p>لا توجد نتائج محفوظة بعد.</p>';
     }
-    const done=list.filter(p=>p.status==='finished').sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.totalErrors||a.errors)-(b.totalErrors||b.errors));
-    $('watchRanks').innerHTML=done.map((p,i)=>`<div class="playerline"><b>${i+1}. ${esc(p.name)}</b><span>${fmt(p.elapsedMs)}</span></div>`).join('')||'<p>لم ينهِ أحد اللغز بعد.</p>';
-    if(player){
-      const mine=list.find(p=>p.id===player.id);
-      if(mine){
-        const oldStatus=player.status;player=mine;renderErrors();
-        if(mine.status==='playing'&&state.status==='running'&&!tick)startTimer(mine.elapsedMs||0);
-        if(state.status==='paused'){clearInterval(tick);tick=null;$('timer').textContent='متوقفة'}
-        if(mine.status!=='playing'){clearInterval(tick);tick=null}
-        if(mine.status==='waiting'&&oldStatus!=='waiting'){paths=[];paintPaths()}
-      }
-    }
+    const done=list.filter(p=>p.status==='finished').sort((a,b)=>a.elapsedMs-b.elapsedMs);
+    $('watchRanks').innerHTML=done.map((p,i)=>'<div class="playerline"><b>'+(i+1)+'. '+esc(p.name)+'</b><span>'+fmt(p.elapsedMs)+'</span></div>').join('')||'<p>لم ينهِ أحد اللغز بعد.</p>';
+    if(player){const mine=list.find(p=>p.id===player.id);if(mine){const prev=player.status;player={...player,...mine};updatePlayerUI();if(state.status==='running'&&prev!=='playing'&&player.status==='playing'&&!puzzle)await refreshMyPuzzle();if(state.status==='paused')stopTimer('متوقفة');else if(state.status==='running'&&player.status==='playing'&&!timerTick)startTimer(player.elapsedMs||0);if(player.status==='finished')stopTimer();}}
   }catch(e){}
 }
-function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'الجولة متوقفة',waiting:'ينتظر',playing:'يلعب',finished:'أنهى'})[s]||s}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function removePlayer(id){try{await api('/api/admin/players/'+id,{method:'DELETE'});await renderState()}catch(e){toast(e.message)}}
-function connectLive(){
-  if(liveSocket){const old=liveSocket;liveSocket=null;try{old.close()}catch{}}
-  const url=new URL('/api/live',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';
-  const socket=new WebSocket(url);liveSocket=socket;
-  socket.onmessage=e=>{if(liveSocket!==socket)return;try{const s=JSON.parse(e.data);renderState(s)}catch{}};
-  socket.onclose=()=>{if(liveSocket!==socket)return;liveSocket=null;setTimeout(()=>{if(!liveSocket)connectLive()},3000)};
-  socket.onerror=()=>{try{socket.close()}catch{}};
-}
-async function restorePlayer(){
-  try{
-    const me=await api('/api/me');
-    if(me.role==='player'&&me.player){
-      player=me.player;puzzle=me.puzzle;paths=Array.isArray(me.paths)?me.paths:[];
-      $('playerNames').classList.add('hidden');$('playerGame').classList.remove('hidden');
-      $('playerTitle').textContent='أهلًا '+player.name;drawBoard();paintPaths();
-      syncPlayerStatus(me.gameStatus,player.elapsedMs);renderErrors();connectLive();
-    }
-  }catch(e){}
-}
-connectLive();
-document.addEventListener('pointermove',onBoardMove,{passive:true});
-document.addEventListener('pointerup',onBoardUp);
-document.addEventListener('pointercancel',onBoardUp);
-setInterval(()=>{
-  if(!$('watch').classList.contains('hidden')||!$('admin').classList.contains('hidden')||player)renderState();
-},15000);
-restorePlayer();
+function connectLive(){if(liveSocket&&liveSocket.readyState<=1)return;const url=new URL('/api/live',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';const socket=new WebSocket(url);liveSocket=socket;socket.onmessage=e=>{if(liveSocket!==socket)return;try{renderState(JSON.parse(e.data))}catch{}};socket.onclose=()=>{if(liveSocket!==socket)return;liveSocket=null;setTimeout(connectLive,2500)};socket.onerror=()=>{try{socket.close()}catch{}}}
+async function restorePlayer(){try{const me=await api('/api/me');if(me.role==='player'&&me.player){player=me.player;puzzle=me.puzzle;positions=me.positions||[];show('player');$('playerNames').classList.add('hidden');$('playerGame').classList.remove('hidden');$('playerTitle').textContent='أهلًا '+player.name;if(puzzle)drawBoard();updatePlayerUI();if(me.gameStatus==='running')startTimer(player.elapsedMs||0);connectLive()}}catch(e){}}
+connectLive();setInterval(()=>{if(!$('watch').classList.contains('hidden')||!$('admin').classList.contains('hidden')||player)renderState()},8000);restorePlayer();
