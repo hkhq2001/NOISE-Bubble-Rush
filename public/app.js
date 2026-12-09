@@ -89,7 +89,15 @@ async function syncProgress(showMessage=false){
   }catch(e){toast(e.message);return null}
 }
 async function submitPuzzle(){
-  if(paths.length!==puzzle.pairs.length){toast('أكمل توصيل جميع الألوان أولًا');return}
+  if(paths.length!==puzzle.pairs.length){
+    try{
+      const j=await api('/api/player/check',{method:'POST',body:'{}'});
+      player=j.player;paths=Array.isArray(player.paths)?player.paths:[];renderErrors();paintPaths();
+      if(j.reset){startTimer(0);toast('وصلت إلى 3 أخطاء؛ تمت إعادة لغزك وحدك من البداية')}
+      else toast(`الحل غير مكتمل — الخطأ ${player.errors} من 3`);
+    }catch(e){toast(e.message)}
+    return;
+  }
   await syncProgress(false);
 }
 async function undoPath(){
