@@ -118,6 +118,17 @@ export class GameRoom {
       for(const p of game.players)Object.assign(p,{status:"waiting",elapsedMs:null,errors:0,resets:0,totalErrors:0,finishedAt:null,startedAt:null,pausedAt:null,pausedTotal:0,paths:[]});
       await this.save(game);return json({ok:true});
     }
+    if(path==="/api/player/check"&&method==="POST"){
+      const p=player();if(!p)return fail("اختر لاعبًا مسجلًا",401);
+      if(game.status!=="running"||p.status!=="playing")return fail("اللعبة ليست نشطة",409);
+      p.errors=(p.errors||0)+1;p.totalErrors=(p.totalErrors||0)+1;
+      let reset=false;
+      if(p.errors>=3){
+        p.resets=(p.resets||0)+1;p.errors=0;p.paths=[];p.startedAt=Date.now();p.pausedTotal=0;p.pausedAt=null;reset=true;
+      }
+      await this.save(game);
+      return json({ok:true,reset,player:{...publicPlayer(p,game),paths:p.paths||[]}});
+    }
     if(path==="/api/player/progress"&&method==="POST"){
       const p=player();if(!p)return fail("اختر لاعبًا مسجلًا",401);
       if(game.status!=="running"||p.status!=="playing")return fail("اللعبة ليست نشطة",409);
