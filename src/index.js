@@ -19,7 +19,7 @@ const parseCookie = request => {
 };
 function publicPlayer(p,game){
   let elapsedMs=p.elapsedMs;
-  if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));
+  if(p.status==="playing"&&(game.status==="running"||game.status==="paused")&&p.startedAt){const now=game.status==="paused"&&game.pausedAt?game.pausedAt:Date.now();elapsedMs=Math.max(0,now-p.startedAt-(p.pausedTotal||0));}
   return {id:p.id,name:p.name,status:p.status,elapsedMs,errors:p.errors,resets:p.resets,totalErrors:p.totalErrors||0,connectedPairs:Array.isArray(p.paths)?p.paths.length:0,finishedAt:p.finishedAt};
 }
 function snapshot(game){
