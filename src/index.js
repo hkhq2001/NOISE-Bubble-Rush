@@ -47,7 +47,7 @@ export class GameRoom {
   async session(request){const token=parseCookie(request).noise_session;if(!token)return null;return await this.ctx.storage.get("session:"+token)||null}
   async fetch(request){
     const url=new URL(request.url),path=url.pathname,method=request.method;
-    if(path==="/api/health")return json({ok:true,service:"NOISE Bubble Rush",runtime:"Cloudflare Workers"});
+    if(path==="/api/health")return json({ok:true,service:"NOISE Bubble Rush",runtime:"Cloudflare Workers",adminCodeConfigured:Boolean(String(this.env.ADMIN_CODE||"").trim())});
     const game=await this.getGame(),session=await this.session(request);
     const admin=()=>session?.role==="admin";
     const player=()=>session?.role==="player"?game.players.find(p=>p.id===session.playerId):null;
