@@ -148,7 +148,7 @@ async function renderState(incoming){
     }
   }catch(e){}
 }
-function status(s){return({waiting:'ينتظر',playing:'يلعب',finished:'أنهى'})[s]||s}
+function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'الجولة متوقفة',waiting:'ينتظر',playing:'يلعب',finished:'أنهى'})[s]||s}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function removePlayer(id){try{await api('/api/admin/players/'+id,{method:'DELETE'});await renderState()}catch(e){toast(e.message)}}
 function connectLive(){
@@ -171,6 +171,8 @@ async function restorePlayer(){
   }catch(e){}
 }
 connectLive();
+document.addEventListener('pointerup',onBoardUp);
+document.addEventListener('pointercancel',onBoardUp);
 setInterval(()=>{
   if(!$('watch').classList.contains('hidden')||!$('admin').classList.contains('hidden')||player)renderState();
 },15000);
