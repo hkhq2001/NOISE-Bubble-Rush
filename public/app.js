@@ -21,3 +21,6 @@ async function renderState(){try{state=await api('/api/state');const list=state.
 function status(s){return({waiting:'ينتظر',playing:'يلعب',finished:'أنهى'})[s]||s}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function removePlayer(id){try{await api('/api/admin/players/'+id,{method:'DELETE'});renderState()}catch(e){toast(e.message)}}
 setInterval(()=>{if(!$('watch').classList.contains('hidden')||!$('admin').classList.contains('hidden')||player)renderState()},1800);
+
+async function restorePlayer(){try{const me=await api('/api/me');if(me.role==='player'&&me.player){player=me.player;puzzle=me.puzzle;paths=Array.isArray(me.paths)?me.paths:[];$('playerNames').classList.add('hidden');$('playerGame').classList.remove('hidden');$('playerTitle').textContent='أهلًا '+player.name;drawBoard();paintPaths();syncPlayerStatus(me.gameStatus);renderErrors()}}catch(e){}}
+restorePlayer();
