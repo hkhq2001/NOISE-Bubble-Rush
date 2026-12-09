@@ -35,7 +35,7 @@ export class GameRoom {
     const admin=()=>session?.role==="admin";
     const player=()=>session?.role==="player"?game.players.find(p=>p.id===session.playerId):null;
     if(path==="/api/state"&&method==="GET")return json(snapshot(game));
-    if(path==="/api/me"&&method==="GET")return json({role:session?.role||null,playerId:session?.playerId||null});
+    if(path==="/api/me"&&method==="GET"){const p=player();return json({role:session?.role||null,playerId:session?.playerId||null,player:p?publicPlayer(p,game):null,paths:p?.paths||[],puzzle:p?PUZZLES[game.difficulty]:null,gameStatus:game.status})}
     if(path==="/api/players"&&method==="GET")return json({players:game.players.map(p=>publicPlayer(p,game))});
     if(path==="/api/admin/login"&&method==="POST"){
       const b=await body(),expected=String(this.env.ADMIN_CODE||""),supplied=String(b.code||"");
