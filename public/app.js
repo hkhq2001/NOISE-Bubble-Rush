@@ -52,14 +52,20 @@ function onCellDown(e){
   const el=e.currentTarget,idx=+el.dataset.i;if(el.dataset.side!=='a')return;
   activePath={pairIndex:+el.dataset.pair,cells:[idx]};dragging=true;paintPaths();
 }
-function onCellEnter(e){
-  if(!dragging||!activePath)return;
-  const idx=+e.currentTarget.dataset.i,last=activePath.cells.at(-1);if(idx===last)return;
+function visitCell(el){
+  if(!dragging||!activePath||!el?.classList?.contains('cell'))return;
+  const idx=+el.dataset.i,last=activePath.cells.at(-1);if(idx===last)return;
   const size=puzzle.size,dr=Math.abs(Math.floor(idx/size)-Math.floor(last/size)),dc=Math.abs(idx%size-last%size);
   if(dr+dc!==1||activePath.cells.includes(idx))return;
-  const end=e.currentTarget;if(end.dataset.pair!==undefined&&+end.dataset.pair!==activePath.pairIndex)return;
+  if(el.dataset.pair!==undefined&&+el.dataset.pair!==activePath.pairIndex)return;
   if(paths.some(p=>p.cells.includes(idx)))return;
   activePath.cells.push(idx);paintPaths();
+}
+function onCellEnter(e){visitCell(e.currentTarget)}
+function onBoardMove(e){
+  if(!dragging||!activePath)return;
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.cell');
+  if(el)visitCell(el);
 }
 async function onBoardUp(){
   if(!dragging)return;dragging=false;if(!activePath)return;
@@ -179,6 +185,7 @@ async function restorePlayer(){
   }catch(e){}
 }
 connectLive();
+document.addEventListener('pointermove',onBoardMove,{passive:true});
 document.addEventListener('pointerup',onBoardUp);
 document.addEventListener('pointercancel',onBoardUp);
 setInterval(()=>{
