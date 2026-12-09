@@ -1,153 +1,51 @@
-require("dotenv").config();
-const express = require("express");
-const http = require("http");
-const session = require("express-session");
-const PgSession = require("connect-pg-simple")(session);
-const { Pool } = require("pg");
-const { Server } = require("socket.io");
-const crypto = require("crypto");
-const path = require("path");
-const { validatePaths } = require("./game-logic");
-
-const app = express(), server = http.createServer(app);
-const io = new Server(server, { cors: { origin: false } });
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false });
-const sessionMiddleware = session({
-  store: new PgSession({ pool, createTableIfMissing: true }),
-  secret: process.env.SESSION_SECRET || "development-only-change-me",
-  resave: false, saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 1000*60*60*24*7 }
-});
-app.use(express.json({limit:"100kb"})); app.use(sessionMiddleware); app.use(express.static(path.join(__dirname,"public")));
-io.engine.use(sessionMiddleware);
-
-const PUZZLES = {
-  easy: { label:"سهل", size:5, pairs:[
-    {c:"#ef5350",a:0,b:4},{c:"#3988ed",a:20,b:24},{c:"#36ad75",a:10,b:14}
-  ]},
-  medium: { label:"متوسط", size:6, pairs:[
-    {c:"#ef5350",a:0,b:5},{c:"#3988ed",a:30,b:35},{c:"#36ad75",a:12,b:17},{c:"#f0b82e",a:18,b:23}
-  ]},
-  hard: { label:"صعب", size:7, pairs:[
-    {c:"#ef5350",a:0,b:42},{c:"#3988ed",a:1,b:43},{c:"#36ad75",a:2,b:44},{c:"#f0b82e",a:3,b:45},{c:"#a16ad6",a:4,b:46}
-  ]},
-  pro: { label:"احترافي", size:8, pairs:[
-    {c:"#ef5350",a:0,b:56},{c:"#3988ed",a:1,b:57},{c:"#36ad75",a:2,b:58},{c:"#f0b82e",a:3,b:59},{c:"#a16ad6",a:4,b:60},{c:"#ed72ae",a:5,b:61}
-  ]}
-};
-let game = { status:"lobby", difficulty:"easy", round:0, players:[], startedAt:null, pausedAt:null, pausedTotal:0, roundId:null };
-const publicPlayer = p => ({id:p.id,name:p.name,status:p.status,elapsedMs:p.elapsedMs,errors:p.errors,resets:p.resets,totalErrors:p.totalErrors||0,connectedPairs:Array.isArray(p.paths)?p.paths.length:0,finishedAt:p.finishedAt});
-function snapshot(){ return {status:game.status,difficulty:game.difficulty,level:PUZZLES[game.difficulty].label,round:game.round,players:game.players.map(publicPlayer)}; }
-function broadcast(){ io.emit("state",snapshot()); }
-
-async function saveGame(){
-  const saved = {
-    status: game.status === "running" ? "paused" : game.status,
-    difficulty: game.difficulty, round: game.round, startedAt: game.startedAt,
-    pausedAt: game.status === "running" ? Date.now() : game.pausedAt,
-    pausedTotal: game.pausedTotal, roundId: game.roundId,
-    players: game.players.map(p => ({...p, pausedAt: game.status === "running" && p.status === "playing" ? Date.now() : p.pausedAt, paths: Array.isArray(p.paths) ? p.paths : []}))
-  };
-  await pool.query(`INSERT INTO game_state(id,state,updated_at) VALUES(1,$1::jsonb,now())
-    ON CONFLICT(id) DO UPDATE SET state=EXCLUDED.state,updated_at=now()`, [JSON.stringify(saved)]);
+import http from "node:http";
+import {readFile} from "node:fs/promises";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {randomUUID} from "node:crypto";
+import {WebSocketServer} from "ws";
+const root=path.join(path.dirname(fileURLToPath(import.meta.url)),"public"),PORT=Number(process.env.PORT||10000);
+const COLORS=["#ef5350","#3988ed","#36ad75","#f0b82e","#a16ad6","#ed72ae"],MIN=2,MAX=30,DEFAULT=12;
+const game={status:"lobby",threadCount:DEFAULT,round:0,players:[],history:[],startedAt:null,pausedAt:null,pausedTotal:0,roundId:null},sessions=new Map(),clients=new Set();
+const reply=(res,data,status=200,headers={})=>{res.writeHead(status,{"content-type":"application/json; charset=utf-8",...headers});res.end(JSON.stringify(data));};
+const fail=(res,error,status=400)=>reply(res,{error},status);
+function cookieMap(req){const o={};for(const p of (req.headers.cookie||"").split(";")){const i=p.indexOf("=");if(i>0)try{o[p.slice(0,i).trim()]=decodeURIComponent(p.slice(i+1).trim())}catch{}}return o;}
+const getSession=req=>sessions.get(cookieMap(req).noise_session)||null;
+const setCookie=t=>`noise_session=${encodeURIComponent(t)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;
+function puzzle(n){const nodes=Array.from({length:n*2},(_,i)=>{const a=2*Math.PI*i/(n*2)-Math.PI/2;return{x:500+390*Math.cos(a),y:350+255*Math.sin(a)}});return{width:1000,height:700,nodes,lines:Array.from({length:n},(_,i)=>({a:i,b:i+n,color:COLORS[i%COLORS.length]}))};}
+function orient(a,b,c){return(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);}
+function crosses(a,b,c,d){const e=1e-7,x=orient(a,b,c),y=orient(a,b,d),z=orient(c,d,a),w=orient(c,d,b);return((x>e&&y< -e)||(x< -e&&y>e))&&((z>e&&w< -e)||(z< -e&&w>e));}
+function crossingCount(q,pos){let n=0;for(let i=0;i<q.lines.length;i++)for(let j=i+1;j<q.lines.length;j++){const a=q.lines[i],b=q.lines[j];if(crosses(pos[a.a],pos[a.b],pos[b.a],pos[b.b]))n++;}return n;}
+function playerView(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&(game.status==="running"||game.status==="paused")&&p.startedAt){const now=game.status==="paused"&&game.pausedAt?game.pausedAt:Date.now();elapsedMs=Math.max(0,now-p.startedAt-(p.pausedTotal||0));}return{id:p.id,name:p.name,status:p.status,elapsedMs,intersections:p.intersections??0,moves:p.moves||0,finishedAt:p.finishedAt};}
+function publicState(){return{status:game.status,threadCount:game.threadCount,round:game.round,players:game.players.map(playerView)};}
+function adminState(){return{...publicState(),startedAt:game.startedAt,pausedAt:game.pausedAt,pausedTotal:game.pausedTotal,roundId:game.roundId,players:game.players.map(p=>({...playerView(p),puzzle:p.puzzle||null,positions:p.positions||[]})),history:game.history};}
+function broadcast(){for(const ws of clients)if(ws.readyState===1)try{ws.send(JSON.stringify(ws.session?.role==="admin"?adminState():publicState()))}catch{}}
+const playerFor=s=>s?.role==="player"?game.players.find(p=>p.id===s.playerId):null;
+async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large");}try{return s?JSON.parse(s):{}}catch{return{};}}
+async function staticFile(req,res){let p=decodeURIComponent(new URL(req.url,"http://local").pathname);if(p==="/")p="/index.html";const f=path.resolve(root,"."+p);if(!f.startsWith(root+path.sep))return fail(res,"غير مصرح",403);try{const b=await readFile(f),ext=path.extname(f);res.writeHead(200,{"content-type":({".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg"}[ext]||"application/octet-stream"),"cache-control":ext===".html"?"no-cache":"public, max-age=3600"});res.end(b)}catch{fail(res,"الصفحة غير موجودة",404)}}
+async function handle(req,res){
+ const u=new URL(req.url,"http://local"),p=u.pathname,m=req.method,s=getSession(req),admin=s?.role==="admin",me=playerFor(s);
+ if(p==="/api/health")return reply(res,{ok:true,service:"NOISE Bubble Rush",runtime:"Render Node.js",adminCodeConfigured:Boolean(String(process.env.ADMIN_CODE||"").trim()),mode:"line-tangle"});
+ if(!p.startsWith("/api/"))return staticFile(req,res);
+ if(p==="/api/state"&&m==="GET")return reply(res,admin?adminState():publicState());
+ if(p==="/api/me"&&m==="GET")return reply(res,{role:s?.role||null,playerId:s?.playerId||null,player:me?playerView(me):null,puzzle:me?.puzzle||null,positions:me?.positions||[],gameStatus:game.status});
+ if(p==="/api/players"&&m==="GET")return reply(res,{players:game.players.map(playerView)});
+ if(p==="/api/admin/login"&&m==="POST"){const b=await body(req),expected=String(process.env.ADMIN_CODE||""),given=String(b.code||"");if(!expected.trim())return fail(res,"لم يتم ضبط ADMIN_CODE في إعدادات Render",503);if(!given||given!==expected)return fail(res,"رمز المشرف غير صحيح",401);const t=randomUUID();sessions.set(t,{role:"admin"});return reply(res,{ok:true,state:adminState()},200,{"set-cookie":setCookie(t)});}
+ if(p==="/api/player/enter"&&m==="POST"){const b=await body(req),x=game.players.find(v=>v.id===b.id);if(!x)return fail(res,"الاسم غير مسجل",404);const t=randomUUID();sessions.set(t,{role:"player",playerId:x.id});return reply(res,{ok:true,player:playerView(x),puzzle:x.puzzle||null,positions:x.positions||[],gameStatus:game.status},200,{"set-cookie":setCookie(t)});}
+ if(p==="/api/logout"&&m==="POST"){const t=cookieMap(req).noise_session;if(t)sessions.delete(t);return reply(res,{ok:true},200,{"set-cookie":"noise_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"});}
+ if(p.startsWith("/api/admin/")&&!admin)return fail(res,"غير مصرح",401);
+ if(p==="/api/admin/players"&&m==="POST"){if(game.status!=="lobby")return fail(res,"أوقف الجولة وأعدها قبل إضافة لاعبين",409);const b=await body(req),name=String(b.name||"").trim();if(!name||name.length>32)return fail(res,"اكتب اسمًا من 1 إلى 32 حرفًا");if(game.players.some(x=>x.name.toLowerCase()===name.toLowerCase()))return fail(res,"الاسم موجود مسبقًا",409);game.players.push({id:randomUUID(),name,status:"waiting",elapsedMs:null,intersections:0,moves:0,finishedAt:null,puzzle:null,positions:[]});broadcast();return reply(res,{ok:true,players:game.players.map(playerView)});}
+ if(p.startsWith("/api/admin/players/")&&m==="DELETE"){if(game.status!=="lobby")return fail(res,"أعد الجولة إلى غرفة الانتظار قبل حذف لاعب",409);game.players=game.players.filter(x=>x.id!==p.split("/").pop());broadcast();return reply(res,{ok:true});}
+ if(p==="/api/admin/config"&&m==="POST"){const b=await body(req),n=Number(b.threadCount);if(game.status!=="lobby")return fail(res,"أعد الجولة إلى غرفة الانتظار أولًا",409);if(!Number.isInteger(n)||n<MIN||n>MAX)return fail(res,"اختر عددًا بين 2 و30");game.threadCount=n;broadcast();return reply(res,{ok:true,threadCount:n});}
+ if(p==="/api/admin/start"&&m==="POST"){if(!game.players.length)return fail(res,"أضف لاعبين أولًا");if(game.status!=="lobby")return fail(res,"أعد الجولة الحالية قبل بدء جولة جديدة",409);game.status="running";game.round++;game.startedAt=Date.now();game.pausedAt=null;game.pausedTotal=0;game.roundId=randomUUID();for(const x of game.players){x.status="playing";x.elapsedMs=null;x.intersections=0;x.moves=0;x.finishedAt=null;x.startedAt=game.startedAt;x.pausedTotal=0;x.pausedAt=null;x.puzzle=puzzle(game.threadCount);x.positions=x.puzzle.nodes.map(n=>({...n}));x.intersections=crossingCount(x.puzzle,x.positions);}broadcast();return reply(res,{ok:true});}
+ if(p==="/api/admin/pause"&&m==="POST"){if(game.status==="running"){game.status="paused";game.pausedAt=Date.now();for(const x of game.players)if(x.status==="playing")x.pausedAt=game.pausedAt;}else if(game.status==="paused"){const now=Date.now();game.pausedTotal+=now-game.pausedAt;for(const x of game.players)if(x.status==="playing"&&x.pausedAt){x.pausedTotal=(x.pausedTotal||0)+now-x.pausedAt;x.pausedAt=null;}game.pausedAt=null;game.status="running";}else return fail(res,"لا توجد جولة نشطة لإيقافها",409);broadcast();return reply(res,{ok:true,status:game.status});}
+ if(p==="/api/admin/reset"&&m==="POST"){game.status="lobby";game.roundId=null;game.startedAt=null;game.pausedAt=null;game.pausedTotal=0;for(const x of game.players)Object.assign(x,{status:"waiting",elapsedMs:null,intersections:0,moves:0,finishedAt:null,startedAt:null,pausedAt:null,pausedTotal:0,puzzle:null,positions:[]});broadcast();return reply(res,{ok:true});}
+ if(p==="/api/player/positions"&&m==="POST"){if(!me)return fail(res,"اختر لاعبًا مسجلًا",401);if(game.status!=="running"||me.status!=="playing"||!me.puzzle)return fail(res,"اللعبة ليست نشطة",409);const b=await body(req),pos=b.positions;if(!Array.isArray(pos)||pos.length!==me.puzzle.nodes.length||pos.some(n=>!n||!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.x<25||n.x>975||n.y<25||n.y>675))return fail(res,"حركة غير صالحة");me.positions=pos.map(n=>({x:n.x,y:n.y}));me.moves++;me.intersections=crossingCount(me.puzzle,me.positions);if(me.intersections===0){me.status="finished";me.elapsedMs=Math.max(0,Date.now()-(me.startedAt||Date.now())-(me.pausedTotal||0));me.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:me.id,name:me.name,elapsedMs:me.elapsedMs,moves:me.moves,finishedAt:me.finishedAt});}broadcast();return reply(res,{ok:true,intersections:me.intersections,completed:me.status==="finished",player:playerView(me)});}
+ if(p==="/api/history"&&m==="GET")return reply(res,{results:game.history.slice().sort((a,b)=>b.round-a.round||a.elapsedMs-b.elapsedMs)});
+ if(p==="/api/leaderboard"&&m==="GET"){const done=game.players.filter(x=>x.status==="finished").sort((a,b)=>a.elapsedMs-b.elapsedMs);return reply(res,{finished:done.map((x,i)=>({...playerView(x),rank:i+1})),players:game.players.length});}
+ return fail(res,"المسار غير موجود",404);
 }
-
-async function init(){
-  await pool.query(`CREATE TABLE IF NOT EXISTS players(id text primary key,name text unique not null,created_at timestamptz default now())`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS rounds(id serial primary key,status text not null,difficulty text not null,created_at timestamptz default now(),ended_at timestamptz)`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS results(id bigserial primary key,round_id integer references rounds(id),player_id text,name text,elapsed_ms bigint,errors integer,resets integer,created_at timestamptz default now())`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS game_state(id integer primary key check(id=1),state jsonb not null,updated_at timestamptz default now())`);
-  const {rows}=await pool.query("SELECT id,name FROM players ORDER BY created_at");
-  game.players=rows.map(x=>({id:x.id,name:x.name,status:"waiting",elapsedMs:null,errors:0,resets:0,totalErrors:0,finishedAt:null,paths:[]}));
-  const saved=await pool.query("SELECT state FROM game_state WHERE id=1");
-  if(saved.rows[0]?.state){
-    const s=saved.rows[0].state;
-    if(PUZZLES[s.difficulty]){
-      game={...game,status:s.status==="running"?"paused":(s.status||"lobby"),difficulty:s.difficulty,round:s.round||0,startedAt:s.startedAt||null,pausedAt:s.status==="running"?Date.now():(s.pausedAt||null),pausedTotal:s.pausedTotal||0,roundId:s.roundId||null};
-      const restored=new Map((s.players||[]).map(p=>[p.id,p]));
-      game.players=game.players.map(base=>({...base,...(restored.get(base.id)||{}),status:(restored.get(base.id)?.status==="playing"&&s.status==="running")?"playing":(restored.get(base.id)?.status||base.status),pausedAt:s.status==="running"?Date.now():(restored.get(base.id)?.pausedAt||null),paths:restored.get(base.id)?.paths||[]}));
-    }
-  }
-}
-
-const requireAdmin=(req,res,next)=>req.session.role==="admin"?next():res.status(401).json({error:"غير مصرح"});
-const requirePlayer=(req,res,next)=>req.session.role==="player" && game.players.some(p=>p.id===req.session.playerId)?next():res.status(401).json({error:"اختر لاعبًا مسجلًا"});
-app.get("/api/health",(req,res)=>res.json({ok:true,service:"NOISE Bubble Rush"}));
-app.get("/api/state",(req,res)=>res.json(snapshot()));
-app.post("/api/admin/login",(req,res)=>{
-  if(!process.env.ADMIN_CODE) return res.status(503).json({error:"لم يتم ضبط ADMIN_CODE في إعدادات الخادم"});
-  const supplied=String(req.body.code||""), expected=String(process.env.ADMIN_CODE);
-  if(!supplied || Buffer.byteLength(supplied)!==Buffer.byteLength(expected) || !crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))) return res.status(401).json({error:"رمز المشرف غير صحيح"});
-  req.session.regenerate(err=>{if(err)return res.status(500).json({error:"تعذر إنشاء جلسة آمنة"});req.session.role="admin";req.session.save(e=>{if(e)return res.status(500).json({error:"تعذر حفظ الجلسة"});res.json({ok:true,state:snapshot()});});});
-});
-app.post("/api/player/enter",(req,res)=>{
-  const p=game.players.find(x=>x.id===req.body.id);
-  if(!p) return res.status(404).json({error:"الاسم غير مسجل"});
-  req.session.regenerate(err=>{if(err)return res.status(500).json({error:"تعذر إنشاء جلسة آمنة"});req.session.role="player";req.session.playerId=p.id;req.session.save(e=>{if(e)return res.status(500).json({error:"تعذر حفظ الجلسة"});res.json({ok:true,player:publicPlayer(p),paths:p.paths||[],puzzle:PUZZLES[game.difficulty],gameStatus:game.status});});});
-});
-app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get("/api/players",(req,res)=>res.json({players:game.players.map(publicPlayer)}));
-app.post("/api/admin/players",requireAdmin,async(req,res)=>{
-  const name=String(req.body.name||"").trim();
-  if(!name||name.length>32)return res.status(400).json({error:"اكتب اسمًا من 1 إلى 32 حرفًا"});
-  const id=crypto.randomUUID();
-  try{await pool.query("INSERT INTO players(id,name) VALUES($1,$2)",[id,name]);game.players.push({id,name,status:"waiting",elapsedMs:null,errors:0,resets:0,totalErrors:0,finishedAt:null,paths:[]});await saveGame();broadcast();res.json({ok:true,players:game.players.map(publicPlayer)});}
-  catch(e){res.status(409).json({error:"الاسم موجود مسبقًا"});}
-});
-app.delete("/api/admin/players/:id",requireAdmin,async(req,res)=>{
-  if(game.status!=="lobby")return res.status(409).json({error:"أعد الجولة إلى غرفة الانتظار قبل حذف لاعب"});
-  await pool.query("DELETE FROM players WHERE id=$1",[req.params.id]);game.players=game.players.filter(p=>p.id!==req.params.id);await saveGame();broadcast();res.json({ok:true});
-});
-app.post("/api/admin/config",requireAdmin,async(req,res)=>{
-  if(game.status!=="lobby")return res.status(409).json({error:"أعد الجولة إلى غرفة الانتظار أولًا"});
-  if(!PUZZLES[req.body.difficulty])return res.status(400).json({error:"مستوى غير صالح"});
-  game.difficulty=req.body.difficulty;await saveGame();broadcast();res.json({ok:true});
-});
-app.post("/api/admin/start",requireAdmin,async(req,res)=>{
-  if(!game.players.length)return res.status(400).json({error:"أضف لاعبين أولًا"});
-  if(game.status!=="lobby")return res.status(409).json({error:"أعد الجولة الحالية قبل بدء جولة جديدة"});
-  game.status="running";game.round++;game.startedAt=Date.now();game.pausedAt=null;game.pausedTotal=0;
-  const rr=await pool.query("INSERT INTO rounds(status,difficulty) VALUES($1,$2) RETURNING id",["running",game.difficulty]);game.roundId=rr.rows[0].id;
-  for(const p of game.players){p.status="playing";p.elapsedMs=null;p.errors=0;p.resets=0;p.totalErrors=0;p.finishedAt=null;p.startedAt=game.startedAt;p.pausedTotal=0;p.pausedAt=null;p.paths=[];}
-  await saveGame();broadcast();res.json({ok:true});
-});
-app.post("/api/admin/pause",requireAdmin,async(req,res)=>{
-  if(game.status==="running"){
-    game.status="paused";game.pausedAt=Date.now();
-    for(const p of game.players)if(p.status==="playing")p.pausedAt=game.pausedAt;
-  }else if(game.status==="paused"){
-    const now=Date.now();game.pausedTotal+=now-game.pausedAt;
-    for(const p of game.players)if(p.status==="playing"&&p.pausedAt){p.pausedTotal=(p.pausedTotal||0)+(now-p.pausedAt);p.pausedAt=null;}
-    game.pausedAt=null;game.status="running";
-  }else return res.status(409).json({error:"لا توجد جولة نشطة لإيقافها"});
-  await saveGame();broadcast();res.json({ok:true,status:game.status});
-});
-app.post("/api/admin/reset",requireAdmin,async(req,res)=>{
-  game.status="lobby";
-  if(game.roundId)await pool.query("UPDATE rounds SET status=$1,ended_at=now() WHERE id=$2",["reset",game.roundId]);
-  game.roundId=null;game.startedAt=null;game.pausedAt=null;game.pausedTotal=0;
-  for(const p of game.players){p.status="waiting";p.elapsedMs=null;p.errors=0;p.resets=0;p.totalErrors=0;p.finishedAt=null;p.paths=[];}
-  await saveGame();broadcast();res.json({ok:true});
-});
-app.post("/api/player/progress",requirePlayer,async(req,res)=>{
-  const p=game.players.find(x=>x.id===req.session.playerId);
-  if(game.status!=="running"||p.status!=="playing")return res.status(409).json({error:"اللعبة ليست نشطة"});
-  const puzzle=PUZZLES[game.difficulty], paths=req.body.paths;
-  const valid=validatePaths(paths,puzzle);
-  if(!valid){
-    p.errors++;p.totalErrors=(p.totalErrors||0)+1;
-    if(p.errors>=3){p.resets++;p.errors=0;p.paths=[];p.startedAt=Date.now();p.pausedTotal=0;p.pausedAt=null;}
-    await saveGame();broadcast();return res.json({ok:true,valid:false,reset:p.resets,player:publicPlayer(p)});
-  }
-  p.paths=paths;p.status="finished";p.elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));p.finishedAt=new Date().toISOString();
-  await pool.query("INSERT INTO results(round_id,player_id,name,elapsed_ms,errors,resets) VALUES($1,$2,$3,$4,$5,$6)",[game.roundId,p.id,p.name,p.elapsedMs,p.totalErrors||p.errors,p.resets]);
-  await saveGame();broadcast();res.json({ok:true,valid:true,player:publicPlayer(p)});
-});
-app.get("/api/leaderboard",async(req,res)=>{
-  const done=game.players.filter(p=>p.status==="finished").sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.totalErrors||a.errors)-(b.totalErrors||b.errors));
-  res.json({finished:done.map((p,i)=>({...publicPlayer(p),rank:i+1})),players:game.players.length});
-});
-io.on("connection",socket=>{socket.emit("state",snapshot());});
-app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
-const port=process.env.PORT||3000;
-init().then(()=>server.listen(port,"0.0.0.0",()=>console.log("Bubble Rush listening on",port))).catch(e=>{console.error(e);process.exit(1);});
+const server=http.createServer((req,res)=>handle(req,res).catch(e=>{console.error(e);if(!res.headersSent)fail(res,"حدث خطأ في الخادم",500)})),wss=new WebSocketServer({noServer:true});
+server.on("upgrade",(req,socket,head)=>{if(new URL(req.url,"http://local").pathname!=="/api/live"){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit("connection",ws,req));});
+wss.on("connection",(ws,req)=>{ws.session=getSession(req);clients.add(ws);ws.send(JSON.stringify(ws.session?.role==="admin"?adminState():publicState()));ws.on("close",()=>clients.delete(ws));ws.on("error",()=>clients.delete(ws));});
+server.listen(PORT,"0.0.0.0",()=>console.log("NOISE Bubble Rush listening on "+PORT));
