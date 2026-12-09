@@ -42,14 +42,14 @@ export class GameRoom {
       if(!expected)return fail("لم يتم ضبط ADMIN_CODE في إعدادات Cloudflare",503);
       if(!supplied||supplied!==expected)return fail("رمز المشرف غير صحيح",401);
       const token=crypto.randomUUID();await this.ctx.storage.put("session:"+token,{role:"admin",createdAt:Date.now()});
-      return json({ok:true,state:snapshot(game)},{headers:{"set-cookie":cookie(token)}});
+      return json({ok:true,state:snapshot(game)},200,{"set-cookie":cookie(token)});
     }
     if(path==="/api/player/enter"&&method==="POST"){
       const b=await body(),p=game.players.find(x=>x.id===b.id);if(!p)return fail("الاسم غير مسجل",404);
       const token=crypto.randomUUID();await this.ctx.storage.put("session:"+token,{role:"player",playerId:p.id,createdAt:Date.now()});
-      return json({ok:true,player:publicPlayer(p,game),paths:p.paths||[],puzzle:PUZZLES[game.difficulty],gameStatus:game.status},{headers:{"set-cookie":cookie(token)}});
+      return json({ok:true,player:publicPlayer(p,game),paths:p.paths||[],puzzle:PUZZLES[game.difficulty],gameStatus:game.status},200,{"set-cookie":cookie(token)});
     }
-    if(path==="/api/logout"&&method==="POST"){const token=parseCookie(request).noise_session;if(token)await this.ctx.storage.delete("session:"+token);return json({ok:true},{headers:{"set-cookie":"noise_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"}})}
+    if(path==="/api/logout"&&method==="POST"){const token=parseCookie(request).noise_session;if(token)await this.ctx.storage.delete("session:"+token);return json({ok:true},200,{"set-cookie":"noise_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"})}
     if(path.startsWith("/api/admin/")&&!admin())return fail("غير مصرح",401);
     if(path==="/api/admin/players"&&method==="POST"){
       const b=await body(),name=String(b.name||"").trim();if(!name||name.length>32)return fail("اكتب اسمًا من 1 إلى 32 حرفًا");
