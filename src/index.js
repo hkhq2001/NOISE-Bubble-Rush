@@ -4,7 +4,7 @@ const PUZZLES = {
   hard: { label:"صعب", size:7, pairs:[{c:"#ef5350",a:0,b:42},{c:"#3988ed",a:1,b:43},{c:"#36ad75",a:2,b:44},{c:"#f0b82e",a:3,b:45},{c:"#a16ad6",a:4,b:46}] },
   pro: { label:"احترافي", size:8, pairs:[{c:"#ef5350",a:0,b:56},{c:"#3988ed",a:1,b:57},{c:"#36ad75",a:2,b:58},{c:"#f0b82e",a:3,b:59},{c:"#a16ad6",a:4,b:60},{c:"#ed72ae",a:5,b:61}] }
 };
-const freshGame = () => ({status:"lobby",difficulty:"easy",round:0,players:[],startedAt:null,pausedAt:null,pausedTotal:0,roundId:null});
+const freshGame = () => ({status:"lobby",difficulty:"easy",round:0,players:[],history:[],startedAt:null,pausedAt:null,pausedTotal:0,roundId:null});
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8",...headers}});
 const fail = (message,status=400) => json({error:message},status);
 const parseCookie = (request) => Object.fromEntries((request.headers.get("cookie")||"").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf("=");return [x.slice(0,i),decodeURIComponent(x.slice(i+1))]}));
@@ -24,7 +24,7 @@ function snapshot(game){return {status:game.status,difficulty:game.difficulty,le
 function cookie(token){return `noise_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`}
 export class GameRoom {
   constructor(ctx,env){this.ctx=ctx;this.env=env}
-  async getGame(){return await this.ctx.storage.get("game")||freshGame()}
+  async getGame(){const game=await this.ctx.storage.get("game")||freshGame();if(!Array.isArray(game.history))game.history=[];return game}
   async save(game){await this.ctx.storage.put("game",game)}
   async session(request){const token=parseCookie(request).noise_session;if(!token)return null;return await this.ctx.storage.get("session:"+token)||null}
   async fetch(request){
@@ -34,7 +34,7 @@ export class GameRoom {
     const body=async()=>{try{return await request.json()}catch{return {}}};
     const admin=()=>session?.role==="admin";
     const player=()=>session?.role==="player"?game.players.find(p=>p.id===session.playerId):null;
-    if(path==="/api/state"&&method==="GET")return json(snapshot(game));
+    if(path==="/api/state"&&method==="GET"){const view=snapshot(game);if(admin())view.players=game.players.map(p=>({...publicPlayer(p,game),paths:p.paths||[],startedAt:p.startedAt||null}));return json(view)}
     if(path==="/api/me"&&method==="GET"){const p=player();return json({role:session?.role||null,playerId:session?.playerId||null,player:p?publicPlayer(p,game):null,paths:p?.paths||[],puzzle:p?PUZZLES[game.difficulty]:null,gameStatus:game.status})}
     if(path==="/api/players"&&method==="GET")return json({players:game.players.map(p=>publicPlayer(p,game))});
     if(path==="/api/admin/login"&&method==="POST"){
@@ -86,9 +86,9 @@ export class GameRoom {
       const b=await body(),valid=validatePaths(b.paths,PUZZLES[game.difficulty]);
       if(!valid){p.errors++;p.totalErrors=(p.totalErrors||0)+1;if(p.errors>=3){p.resets++;p.errors=0;p.paths=[];p.startedAt=Date.now();p.pausedTotal=0;p.pausedAt=null}
         await this.save(game);return json({ok:true,valid:false,reset:p.resets,player:publicPlayer(p,game)})}
-      p.paths=b.paths;p.status="finished";p.elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));p.finishedAt=new Date().toISOString();await this.save(game);return json({ok:true,valid:true,player:publicPlayer(p,game)});
+      p.paths=b.paths;p.status="finished";p.elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));p.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:p.id,name:p.name,elapsedMs:p.elapsedMs,errors:p.totalErrors||p.errors,resets:p.resets,finishedAt:p.finishedAt});await this.save(game);return json({ok:true,valid:true,player:publicPlayer(p,game)});
     }
-    if(path==="/api/leaderboard"&&method==="GET"){
+    if(path==="/api/history"&&method==="GET")return json({results:game.history.slice().sort((a,b)=>b.round-a.round||a.elapsedMs-b.elapsedMs)});\n    if(path==="/api/leaderboard"&&method==="GET"){
       const done=game.players.filter(p=>p.status==="finished").sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.totalErrors||a.errors)-(b.totalErrors||b.errors));
       return json({finished:done.map((p,i)=>({...publicPlayer(p,game),rank:i+1})),players:game.players.length});
     }
