@@ -125,7 +125,7 @@ export class GameRoom {
       if(!validatePaths(submitted,PUZZLES[game.difficulty],true)){
         p.errors=(p.errors||0)+1;p.totalErrors=(p.totalErrors||0)+1;
         if(p.errors>=3){p.resets=(p.resets||0)+1;p.errors=0;p.paths=[];p.startedAt=Date.now();p.pausedTotal=0;p.pausedAt=null;}
-        await this.save(game);return json({ok:true,valid:false,reset:p.resets,player:publicPlayer(p,game)});
+        await this.save(game);return json({ok:true,valid:false,reset:p.resets,player:{...publicPlayer(p,game),paths:p.paths||[]}});
       }
       p.paths=submitted;
       const completed=validatePaths(submitted,PUZZLES[game.difficulty],false);
