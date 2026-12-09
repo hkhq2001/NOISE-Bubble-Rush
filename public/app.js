@@ -126,10 +126,13 @@ async function renderState(incoming){
     state=incoming||await api('/api/state');const list=state.players||[];
     $('watchPlayers').innerHTML=list.map(p=>`<div class="playerline"><span>${esc(p.name)}</span><small>${status(p.status)} · مسارات ${p.connectedPairs||0} · أخطاء ${p.totalErrors??p.errors??0} · إعادات ${p.resets||0} · ${p.elapsedMs==null?'—':fmt(p.elapsedMs)}</small></div>`).join('')||'<p>لا يوجد لاعبون بعد.</p>';
     if(!$('adminPanel').classList.contains('hidden')){
+      $('adminOverview').innerHTML=`<div>حالة الجولة: <b>${status(state.status)}</b></div><div>رقم الجولة: <b>${state.round||0}</b></div><div>الصعوبة: <b>${esc(state.level||state.difficulty||'—')}</b></div><div>عدد اللاعبين: <b>${list.length}</b></div>`;
       $('adminPlayers').innerHTML=list.map(p=>{
         const routes=Array.isArray(p.paths)?p.paths.map(route=>`<div class="route-detail">المسار ${route.pairIndex+1}: ${route.cells.join(' ← ')}</div>`).join(''):'';
         return `<div class="playerline admin-player"><div><b>${esc(p.name)}</b><small>${status(p.status)} · ${p.elapsedMs==null?'—':fmt(p.elapsedMs)} · الأخطاء ${p.totalErrors??p.errors??0} · الإعادات ${p.resets||0} · المسارات ${p.connectedPairs||0}</small>${routes}</div><button class="soft" onclick="removePlayer('${p.id}')">حذف</button></div>`;
       }).join('')||'<p>لا يوجد لاعبون بعد.</p>';
+      const history=Array.isArray(state.history)?state.history:[];
+      $('adminHistory').innerHTML=history.slice().reverse().map(h=>`<div class="playerline"><b>جولة ${h.round} · ${esc(h.name)}</b><small>${fmt(h.elapsedMs)} · أخطاء ${h.errors||0} · إعادات ${h.resets||0}</small></div>`).join('')||'<p>لا توجد نتائج محفوظة بعد.</p>';
     }
     const done=list.filter(p=>p.status==='finished').sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.totalErrors||a.errors)-(b.totalErrors||b.errors));
     $('watchRanks').innerHTML=done.map((p,i)=>`<div class="playerline"><b>${i+1}. ${esc(p.name)}</b><span>${fmt(p.elapsedMs)}</span></div>`).join('')||'<p>لم ينهِ أحد اللغز بعد.</p>';
