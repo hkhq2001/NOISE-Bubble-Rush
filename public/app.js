@@ -81,7 +81,7 @@ async function syncProgress(showMessage=false){
     player=j.player;renderErrors();
     if(!j.valid){
       paths=Array.isArray(player.paths)?player.paths:[];paintPaths();
-      if(j.reset)toast('وصلت إلى 3 أخطاء؛ تمت إعادة لغزك وحدك من البداية');
+      if(j.reset){startTimer(0);toast('وصلت إلى 3 أخطاء؛ تمت إعادة لغزك وحدك من البداية')}
       else toast(`المسار غير صحيح — الخطأ ${player.errors} من 3`);
     }else if(showMessage&& !j.completed)toast('تم حفظ تقدمك');
     if(j.completed){clearInterval(tick);tick=null;toast('أحسنت! أكملت اللغز بنجاح')}
