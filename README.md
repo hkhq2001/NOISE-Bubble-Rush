@@ -31,3 +31,11 @@
 
 ## قبل اعتماد بطولة
 يجب ضبط سر المشرف ونشر Worker، ثم اختبار عدة أجهزة ومتصفحات واللمس على iOS وإعادة الاتصال وسلوك الجولة والنتائج. لا تعتبر اللعبة معتمدة للبطولات قبل إكمال الاختبار الفعلي.
+
+## إعداد Workers Builds
+- Production branch: `cloudflare-free`
+- Root directory: `/`
+- Build command: `npm install`
+- Deploy command: `npm run deploy`
+
+أي تحديث لهذا الفرع يشغّل بناء الإنتاج تلقائيًا من Cloudflare Workers Builds.
