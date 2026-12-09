@@ -66,8 +66,8 @@ async function onBoardUp(){
   const pair=puzzle.pairs[activePath.pairIndex],last=activePath.cells.at(-1);
   if(last===pair.b){
     paths=paths.filter(p=>p.pairIndex!==activePath.pairIndex);paths.push(activePath);
-    activePath=null;paintPaths();await syncProgress(false);
-    if(paths.length===puzzle.pairs.length)await submitPuzzle();
+    activePath=null;paintPaths();
+    if(paths.length===puzzle.pairs.length)await submitPuzzle();else await syncProgress(false);
   }else{activePath=null;paintPaths();toast('المسار غير مكتمل؛ حاول من الفقاعة الأولى')}
 }
 function paintPaths(){
