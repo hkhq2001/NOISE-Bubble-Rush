@@ -88,7 +88,8 @@ export class GameRoom {
         await this.save(game);return json({ok:true,valid:false,reset:p.resets,player:publicPlayer(p,game)})}
       p.paths=b.paths;p.status="finished";p.elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));p.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:p.id,name:p.name,elapsedMs:p.elapsedMs,errors:p.totalErrors||p.errors,resets:p.resets,finishedAt:p.finishedAt});await this.save(game);return json({ok:true,valid:true,player:publicPlayer(p,game)});
     }
-    if(path==="/api/history"&&method==="GET")return json({results:game.history.slice().sort((a,b)=>b.round-a.round||a.elapsedMs-b.elapsedMs)});\n    if(path==="/api/leaderboard"&&method==="GET"){
+    if(path==="/api/history"&&method==="GET")return json({results:game.history.slice().sort((a,b)=>b.round-a.round||a.elapsedMs-b.elapsedMs)});
+    if(path==="/api/leaderboard"&&method==="GET"){
       const done=game.players.filter(p=>p.status==="finished").sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.totalErrors||a.errors)-(b.totalErrors||b.errors));
       return json({finished:done.map((p,i)=>({...publicPlayer(p,game),rank:i+1})),players:game.players.length});
     }
