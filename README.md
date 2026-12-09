@@ -1,24 +1,41 @@
 # NOISE | Bubble Rush
 
-مشروع مستقل للعبة تنافسية عربية RTL مبني على Node.js + Express + Socket.IO + PostgreSQL ومهيأ للنشر على Render.
+لعبة NOISE Bubble Rush الجماعية بواجهة عربية RTL، تعمل على Cloudflare Workers مع Durable Objects (SQLite-backed) لحفظ حالة اللعبة واللاعبين والجلسات بشكل دائم.
 
-## التشغيل المحلي
-1. ثبّت Node.js 20 أو أحدث وPostgreSQL.
-2. انسخ `.env.example` إلى `.env` وعدّل `DATABASE_URL` و`SESSION_SECRET` و`ADMIN_CODE`.
-3. نفّذ `npm install` ثم `npm test` ثم `npm start`.
-4. افتح `http://localhost:3000`.
+## المتطلبات
+- Node.js 20 أو أحدث
+- حساب Cloudflare مع Workers Free
+- تثبيت الاعتماديات عبر `npm install`
 
-## النشر على Render
-- ارفع المستودع إلى GitHub.
-- افتح Render Blueprint واربط المستودع.
-- راجع الخطة والموارد قبل الضغط على Apply.
-- أدخل `ADMIN_CODE` سرًا في إعدادات الخدمة. لا تضعه في ملفات الواجهة أو Git.
-- يتضمن `render.yaml` خدمة ويب PostgreSQL في Frankfurt.
+## الإعداد المحلي
+1. `npm install`
+2. اضبط سر المشرف: `npx wrangler secret put ADMIN_CODE` (أدخل الرمز مباشرة في الطرفية، ولا تضعه في الملفات).
+3. `npm run dev`
+
+## النشر
+1. شغّل `npm run deploy` من بيئة موثوقة أو اربط المستودع بمسار نشر Cloudflare.
+2. اضبط سر `ADMIN_CODE` باستخدام `npx wrangler secret put ADMIN_CODE`.
+3. سيظهر عنوان Worker بصيغة `https://noise-bubble-rush.<your-subdomain>.workers.dev`.
+
+## البنية
+- الواجهة: Workers Static Assets.
+- API وحالة المباراة: Durable Object واحد للغرفة العامة.
+- التخزين: SQLite-backed Durable Object storage؛ لا يحتاج PostgreSQL أو Render.
+- مزامنة الحالة: استعلامات HTTP دورية من الواجهة.
+- جلسات المشرف واللاعبين تحفظ على الخادم وتستخدم Cookie آمنة HttpOnly.
 
 ## الأدوار
-- المشرف: `/` ثم زر المشرف؛ الرمز يتحقق منه الخادم عبر متغير `ADMIN_CODE`.
-- اللاعب: اختيار اسم مسجل من القائمة.
-- المشاهد: زر مشاهدة، دون صلاحية تعديل.
+- المشرف: إضافة اللاعبين، اختيار الصعوبة، بدء/إيقاف/استئناف/إعادة الجولة.
+- اللاعب: اختيار اسم مسجل وحل اللغز.
+- المشاهد: متابعة حالة اللاعبين والترتيب.
 
-## ملاحظة حالة التطوير
-تم تنفيذ سحب المسارات على اللوحة، والتحقق من الخادم من اتصال الفقاعات وتجاور الخلايا ومنع التداخل، واحتساب الأخطاء وإعادة لغز اللاعب وحده بعد الخطأ الثالث. توجد اختبارات آلية لمنطق التحقق عبر `npm test`. تحفظ حالة الجولة ومسارات اللاعبين في PostgreSQL، وعند إعادة تشغيل الخادم تستعاد الجولة متوقفة مؤقتًا حتى لا يُحتسب وقت توقف الخدمة ضمن زمن اللاعبين. يستعيد اللاعب مساراته عند إعادة الدخول. قبل اعتماد البطولة رسميًا، يلزم اختبار اللعب الفعلي على عدة أجهزة بعد النشر، ومراجعة سجلات التشغيل والاتصال.
+## قبل اعتماد بطولة
+يجب ضبط سر المشرف ونشر Worker، ثم اختبار عدة أجهزة ومتصفحات واللمس على iOS وإعادة الاتصال وسلوك الجولة والنتائج. لا تعتبر اللعبة معتمدة للبطولات قبل إكمال الاختبار الفعلي.
+
+## إعداد Workers Builds
+- Production branch: `cloudflare-free`
+- Root directory: `/`
+- Build command: `npm install`
+- Deploy command: `npm run deploy`
+
+أي تحديث لهذا الفرع يشغّل بناء الإنتاج تلقائيًا من Cloudflare Workers Builds.

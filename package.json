@@ -1,22 +1,15 @@
 {
   "name": "noise-bubble-rush",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "NOISE Bubble Rush multiplayer puzzle game",
-  "main": "server.js",
+  "type": "module",
+  "description": "NOISE Bubble Rush multiplayer game on Cloudflare Workers",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "test": "node --test"
   },
-  "engines": { "node": ">=20" },
-  "dependencies": {
-    "connect-pg-simple": "^10.0.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "express-session": "^1.18.1",
-    "pg": "^8.13.1",
-    "socket.io": "^4.8.1"
+  "devDependencies": {
+    "wrangler": "^4.50.0"
   }
 }
