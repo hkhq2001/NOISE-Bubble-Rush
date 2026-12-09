@@ -25,13 +25,22 @@ function cookie(token){return `noise_session=${encodeURIComponent(token)}; HttpO
 export class GameRoom {
   constructor(ctx,env){this.ctx=ctx;this.env=env}
   async getGame(){const game=await this.ctx.storage.get("game")||freshGame();if(!Array.isArray(game.history))game.history=[];return game}
-  async save(game){await this.ctx.storage.put("game",game)}
+  broadcast(game){const message=JSON.stringify(snapshot(game));for(const ws of this.ctx.getWebSockets()){try{const meta=ws.deserializeAttachment()||{};const view=meta.role==="admin"?{...snapshot(game),players:game.players.map(p=>({...publicPlayer(p,game),paths:p.paths||[]}))}:snapshot(game);ws.send(JSON.stringify(view))}catch{}}}
+  async save(game){await this.ctx.storage.put("game",game);this.broadcast(game)}
   async session(request){const token=parseCookie(request).noise_session;if(!token)return null;return await this.ctx.storage.get("session:"+token)||null}
   async fetch(request){
     const url=new URL(request.url),path=url.pathname,method=request.method;
     if(path==="/api/health")return json({ok:true,service:"NOISE Bubble Rush",runtime:"Cloudflare Workers"});
     let game=await this.getGame(),session=await this.session(request);
     const body=async()=>{try{return await request.json()}catch{return {}}};
+    if(path==="/api/live"&&request.headers.get("Upgrade")==="websocket"){
+      const pair=new WebSocketPair(),client=pair[0],server=pair[1];
+      server.serializeAttachment({role:session?.role||"watcher"});
+      this.ctx.acceptWebSocket(server);
+      const view=admin()?{...snapshot(game),players:game.players.map(p=>({...publicPlayer(p,game),paths:p.paths||[]}))}:snapshot(game);
+      server.send(JSON.stringify(view));
+      return new Response(null,{status:101,webSocket:client});
+    }
     const admin=()=>session?.role==="admin";
     const player=()=>session?.role==="player"?game.players.find(p=>p.id===session.playerId):null;
     if(path==="/api/state"&&method==="GET"){const view=snapshot(game);if(admin())view.players=game.players.map(p=>({...publicPlayer(p,game),paths:p.paths||[],startedAt:p.startedAt||null}));return json(view)}
