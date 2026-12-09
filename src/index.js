@@ -19,9 +19,11 @@ function orient(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}
 function intersects(a,b,c,d){const e=1e-7,o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);return ((o1>e&&o2< -e)||(o1< -e&&o2>e))&&((o3>e&&o4< -e)||(o3< -e&&o4>e));}
 function countCrossings(puzzle,positions){
   if(!puzzle||!Array.isArray(positions))return 0;let total=0;
+  for(const line of puzzle.lines){const a=positions[line.a],b=positions[line.b];if(Math.hypot(a.x-b.x,a.y-b.y)<120)total++;}
   for(let i=0;i<puzzle.lines.length;i++)for(let j=i+1;j<puzzle.lines.length;j++){
-    const a=puzzle.lines[i],b=puzzle.lines[j];
-    if(intersects(positions[a.a],positions[a.b],positions[b.a],positions[b.b]))total++;
+    const a=puzzle.lines[i],b=puzzle.lines[j],a1=positions[a.a],a2=positions[a.b],b1=positions[b.a],b2=positions[b.b];
+    if(intersects(a1,a2,b1,b2)){total++;continue;}
+    if([a1,a2].some(x=>[b1,b2].some(y=>Math.hypot(x.x-y.x,x.y-y.y)<52)))total++;
   }
   return total;
 }
@@ -71,7 +73,7 @@ export class GameRoom {
     if(path==="/api/logout"&&method==="POST"){const token=parseCookie(request).noise_session;if(token)await this.ctx.storage.delete("session:"+token);return json({ok:true},200,{"set-cookie":"noise_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"});}
     if(path.startsWith("/api/admin/")&&!admin())return fail("غير مصرح",401);
     if(path==="/api/admin/players"&&method==="POST"){
-      const b=await body(),name=String(b.name||"").trim();if(!name||name.length>32)return fail("اكتب اسمًا من 1 إلى 32 حرفًا");
+      if(game.status!=="lobby")return fail("أوقف الجولة وأعدها قبل إضافة لاعبين",409);const b=await body(),name=String(b.name||"").trim();if(!name||name.length>32)return fail("اكتب اسمًا من 1 إلى 32 حرفًا");
       if(game.players.some(p=>p.name.toLocaleLowerCase()===name.toLocaleLowerCase()))return fail("الاسم موجود مسبقًا",409);
       game.players.push({id:crypto.randomUUID(),name,status:"waiting",elapsedMs:null,intersections:0,moves:0,finishedAt:null,puzzle:null,positions:[]});await this.save(game);return json({ok:true,players:game.players.map(p=>publicPlayer(p,game))});
     }
