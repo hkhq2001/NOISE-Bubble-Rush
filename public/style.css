@@ -3,3 +3,5 @@
 .cell{transition:background .12s ease,box-shadow .12s ease;cursor:crosshair}.cell.endpoint{z-index:1}.cell.endpoint .bubble{pointer-events:none}.board{touch-action:none;-webkit-user-select:none;user-select:none}.stats{gap:12px;flex-wrap:wrap}.stats span{font-size:13px}
 .hint{font-size:13px;text-align:center;background:#f8f3e8;border-radius:12px;padding:10px}
 .game-actions{display:grid;grid-template-columns:1fr 1fr}.game-actions button{width:100%}
+
+.admin-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:#f8f3e8;padding:13px;border-radius:12px;margin:14px 0}.admin-player{align-items:flex-start!important;gap:12px}.admin-player>div{min-width:0;flex:1}.admin-player small,.route-detail{display:block;margin-top:5px;color:var(--muted);font-size:12px}.route-detail{padding:4px 8px;background:#fffdf8;border-radius:8px;overflow-wrap:anywhere}#adminHistory{max-height:240px;overflow:auto}@media(max-width:420px){.admin-overview{grid-template-columns:1fr}}
