@@ -1,16 +1,11 @@
-const PUZZLES = {
-  easy: { label:"سهل", count:4 },
-  medium: { label:"متوسط", count:5 },
-  hard: { label:"صعب", count:6 },
-  pro: { label:"احترافي", count:7 }
-};
+const MIN_THREADS=2,MAX_THREADS=30,DEFAULT_THREADS=12;
 const COLORS=["#ef5350","#3988ed","#36ad75","#f0b82e","#a16ad6","#ed72ae"];
-const freshGame=()=>({status:"lobby",difficulty:"easy",round:0,players:[],history:[],startedAt:null,pausedAt:null,pausedTotal:0,roundId:null});
+const freshGame=()=>({status:"lobby",threadCount:DEFAULT_THREADS,round:0,players:[],history:[],startedAt:null,pausedAt:null,pausedTotal:0,roundId:null});
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8",...headers}});
 const fail=(message,status=400)=>json({error:message},status);
 const parseCookie=request=>{const out={};for(const part of(request.headers.get("cookie")||"").split(";")){const i=part.indexOf("=");if(i<0)continue;try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim())}catch{}}return out;};
-function makePuzzle(difficulty){
-  const count=PUZZLES[difficulty].count,nodes=[];
+function makePuzzle(count=DEFAULT_THREADS){
+  const nodes=[];
   for(let i=0;i<count*2;i++){const a=(Math.PI*2*i/(count*2))-Math.PI/2;nodes.push({x:500+390*Math.cos(a),y:350+255*Math.sin(a)});}
   const lines=Array.from({length:count},(_,i)=>({a:i,b:i+count,color:COLORS[i%COLORS.length]}));
   return {width:1000,height:700,nodes,lines};
@@ -30,7 +25,7 @@ function publicPlayer(p,game){
   if(p.status==="playing"&&(game.status==="running"||game.status==="paused")&&p.startedAt){const now=game.status==="paused"&&game.pausedAt?game.pausedAt:Date.now();elapsedMs=Math.max(0,now-p.startedAt-(p.pausedTotal||0));}
   return {id:p.id,name:p.name,status:p.status,elapsedMs,intersections:p.intersections??0,moves:p.moves||0,finishedAt:p.finishedAt};
 }
-function snapshot(game){return {status:game.status,difficulty:game.difficulty,level:PUZZLES[game.difficulty].label,round:game.round,players:game.players.map(p=>publicPlayer(p,game))};}
+function snapshot(game){return {status:game.status,threadCount:game.threadCount||DEFAULT_THREADS,round:game.round,players:game.players.map(p=>publicPlayer(p,game))};}
 function adminSnapshot(game){return {...snapshot(game),startedAt:game.startedAt,pausedAt:game.pausedAt,pausedTotal:game.pausedTotal,roundId:game.roundId,players:game.players.map(p=>({...publicPlayer(p,game),puzzle:p.puzzle||null,positions:p.positions||[]})),history:game.history||[]};}
 function cookie(token){return `noise_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;}
 
@@ -41,7 +36,7 @@ export class GameRoom {
     this.queue=run.then(()=>undefined,()=>undefined);
     return run;
   }
-  async getGame(){const game=await this.ctx.storage.get("game")||freshGame();if(!Array.isArray(game.history))game.history=[];return game;}
+  async getGame(){const game=await this.ctx.storage.get("game")||freshGame();if(!Array.isArray(game.history))game.history=[];if(!Number.isInteger(game.threadCount))game.threadCount=DEFAULT_THREADS;return game;}
   broadcast(game){for(const ws of this.ctx.getWebSockets()){try{const meta=ws.deserializeAttachment()||{};ws.send(JSON.stringify(meta.role==="admin"?adminSnapshot(game):snapshot(game)));}catch{}}}
   async save(game){await this.ctx.storage.put("game",game);this.broadcast(game);}
   async session(request){const token=parseCookie(request).noise_session;if(!token)return null;return await this.ctx.storage.get("session:"+token)||null;}
@@ -79,11 +74,11 @@ export class GameRoom {
       if(game.status!=="lobby")return fail("أعد الجولة إلى غرفة الانتظار قبل حذف لاعب",409);
       const id=path.split("/").pop();game.players=game.players.filter(p=>p.id!==id);await this.save(game);return json({ok:true});
     }
-    if(path==="/api/admin/config"&&method==="POST"){const b=await body();if(game.status!=="lobby")return fail("أعد الجولة إلى غرفة الانتظار أولًا",409);if(!PUZZLES[b.difficulty])return fail("مستوى غير صالح");game.difficulty=b.difficulty;await this.save(game);return json({ok:true});}
+    if(path==="/api/admin/config"&&method==="POST"){const b=await body();if(game.status!=="lobby")return fail("أعد الجولة إلى غرفة الانتظار أولًا",409);const count=Number(b.threadCount);if(!Number.isInteger(count)||count<MIN_THREADS||count>MAX_THREADS)return fail("اختر عددًا بين 2 و30");game.threadCount=count;await this.save(game);return json({ok:true,threadCount:count});}
     if(path==="/api/admin/start"&&method==="POST"){
       if(!game.players.length)return fail("أضف لاعبين أولًا");if(game.status!=="lobby")return fail("أعد الجولة الحالية قبل بدء جولة جديدة",409);
       game.status="running";game.round++;game.startedAt=Date.now();game.pausedAt=null;game.pausedTotal=0;game.roundId=crypto.randomUUID();
-      for(const p of game.players)Object.assign(p,{status:"playing",elapsedMs:null,intersections:0,moves:0,finishedAt:null,startedAt:game.startedAt,pausedTotal:0,pausedAt:null,puzzle:makePuzzle(game.difficulty)});
+      for(const p of game.players)Object.assign(p,{status:"playing",elapsedMs:null,intersections:0,moves:0,finishedAt:null,startedAt:game.startedAt,pausedTotal:0,pausedAt:null,puzzle:makePuzzle(game.threadCount||DEFAULT_THREADS)});
       for(const p of game.players)p.positions=p.puzzle.nodes.map(n=>({...n})),p.intersections=countCrossings(p.puzzle,p.positions);
       await this.save(game);return json({ok:true});
     }
