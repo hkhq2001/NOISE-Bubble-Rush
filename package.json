@@ -1,15 +1,9 @@
 {
   "name": "noise-bubble-rush",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
-  "description": "NOISE Bubble Rush multiplayer game on Cloudflare Workers",
-  "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "node --test"
-  },
-  "devDependencies": {
-    "wrangler": "^4.50.0"
-  }
+  "description": "NOISE Bubble Rush multiplayer game on Render",
+  "scripts": {"start":"node server.js","test":"node --test"},
+  "dependencies": {"ws":"^8.18.0"}
 }
