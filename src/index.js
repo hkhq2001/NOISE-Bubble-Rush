@@ -19,11 +19,9 @@ function orient(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}
 function intersects(a,b,c,d){const e=1e-7,o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);return ((o1>e&&o2< -e)||(o1< -e&&o2>e))&&((o3>e&&o4< -e)||(o3< -e&&o4>e));}
 function countCrossings(puzzle,positions){
   if(!puzzle||!Array.isArray(positions))return 0;let total=0;
-  for(const line of puzzle.lines){const a=positions[line.a],b=positions[line.b];if(Math.hypot(a.x-b.x,a.y-b.y)<120)total++;}
-  for(let i=0;i<puzzle.lines.length;i++)for(let j=i+1;j<puzzle.lines.length;j++){
+   for(let i=0;i<puzzle.lines.length;i++)for(let j=i+1;j<puzzle.lines.length;j++){
     const a=puzzle.lines[i],b=puzzle.lines[j],a1=positions[a.a],a2=positions[a.b],b1=positions[b.a],b2=positions[b.b];
-    if(intersects(a1,a2,b1,b2)){total++;continue;}
-    if([a1,a2].some(x=>[b1,b2].some(y=>Math.hypot(x.x-y.x,x.y-y.y)<52)))total++;
+    if(intersects(a1,a2,b1,b2))total++;
   }
   return total;
 }
@@ -85,7 +83,7 @@ export class GameRoom {
     if(path==="/api/admin/start"&&method==="POST"){
       if(!game.players.length)return fail("أضف لاعبين أولًا");if(game.status!=="lobby")return fail("أعد الجولة الحالية قبل بدء جولة جديدة",409);
       game.status="running";game.round++;game.startedAt=Date.now();game.pausedAt=null;game.pausedTotal=0;game.roundId=crypto.randomUUID();
-      for(const p of game.players)Object.assign(p,{status:"playing",elapsedMs:null,intersections:countCrossings(makePuzzle(game.difficulty),[]),moves:0,finishedAt:null,startedAt:game.startedAt,pausedTotal:0,pausedAt:null,puzzle:makePuzzle(game.difficulty)});
+      for(const p of game.players)Object.assign(p,{status:"playing",elapsedMs:null,intersections:0,moves:0,finishedAt:null,startedAt:game.startedAt,pausedTotal:0,pausedAt:null,puzzle:makePuzzle(game.difficulty)});
       for(const p of game.players)p.positions=p.puzzle.nodes.map(n=>({...n})),p.intersections=countCrossings(p.puzzle,p.positions);
       await this.save(game);return json({ok:true});
     }
