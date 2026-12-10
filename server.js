@@ -69,9 +69,20 @@ function makePuzzle(n,difficulty){
   }
   pts.push(path[path.length-1]);sampled.push(pts);
  }
- // Split the complete drawing into exactly n playable curved thread pieces.
+ // Partition every selected stroke independently. Never let a thread slice cross
+ // from one disconnected stroke into another: that was truncating shapes.
  const lengths=sampled.map(p=>p.slice(1).reduce((sum,v,i)=>sum+dist(p[i],v),0));
- const total=lengths.reduce((a,b)=>a+b,0),cuts=Array.from({length:n+1},(_,i)=>total*i/n);
+ const eligible=sampled.map((path,i)=>({path,length:lengths[i],index:i})).sort((a,b)=>b.length-a.length);
+ const chosen=(n<eligible.length?eligible.slice(0,n):eligible).sort((a,b)=>a.index-b.index);
+ const allocations=chosen.map(x=>({ ...x, count:1 }));
+ let remaining=n-allocations.length;
+ if(remaining>0){
+  const total=allocations.reduce((s,x)=>s+x.length,0);
+  const quotas=allocations.map(x=>remaining*x.length/total);
+  quotas.forEach((q,i)=>{const whole=Math.floor(q);allocations[i].count+=whole;remaining-=whole});
+  const remainders=quotas.map((q,i)=>({i,r:q-Math.floor(q)})).sort((a,b)=>b.r-a.r);
+  for(let i=0;i<remaining;i++)allocations[remainders[i].i].count++;
+ }
  function pointAt(path,target){
   let walked=0;
   for(let i=1;i<path.length;i++){const seg=dist(path[i-1],path[i]);if(walked+seg>=target){const t=seg?(target-walked)/seg:0;return[path[i-1][0]+(path[i][0]-path[i-1][0])*t,path[i-1][1]+(path[i][1]-path[i-1][1])*t]}walked+=seg}
@@ -83,12 +94,13 @@ function makePuzzle(n,difficulty){
   out.push(pointAt(path,to));return out;
  }
  const pieces=[];
- for(let k=0;k<n;k++){
-  const mid=(cuts[k]+cuts[k+1])/2;let base=0,pi=0;
-  for(;pi<lengths.length-1&&mid>base+lengths[pi];pi++)base+=lengths[pi];
-  const from=Math.max(0,cuts[k]-base),to=Math.min(lengths[pi],cuts[k+1]-base);
-  pieces.push(slicePath(sampled[pi],from,to));
+ for(const stroke of allocations){
+  for(let k=0;k<stroke.count;k++){
+   const from=stroke.length*k/stroke.count,to=stroke.length*(k+1)/stroke.count;
+   pieces.push(slicePath(stroke.path,from,to));
+  }
  }
+ if(pieces.length!==n)throw Error("Puzzle thread allocation mismatch");
  const nodes=[],threads=[];
  const layers=pieces.map((_,i)=>i).sort(()=>Math.random()-.5);
  const zByIndex=new Map(layers.map((v,i)=>[v,i]));
