@@ -53,11 +53,13 @@ setInterval(()=>{if(!$('watch').classList.contains('hidden')||!$('admin').classL
 
 function celebrate(){
  const layer=document.createElement('div');layer.className='celebration';layer.setAttribute('aria-hidden','true');
- const colors=['#ed72ae','#438ce9','#43b47b','#f2c34e','#9b78d5','#ffffff'];
- for(let i=0;i<46;i++){const bit=document.createElement('i');bit.style.left=(Math.random()*100)+'%';bit.style.background=colors[i%colors.length];bit.style.animationDelay=(Math.random()*.65)+'s';bit.style.setProperty('--drift',(Math.random()*180-90)+'px');layer.appendChild(bit)}
- document.body.appendChild(layer);setTimeout(()=>layer.remove(),3300);
+ const colors=['#ffcf5a','#ff70bd','#62d8ff','#7ee7ad','#b69aff','#ffffff'];
+ for(let i=0;i<72;i++){const bit=document.createElement('i');bit.style.left='50%';bit.style.top='48%';bit.style.background=colors[i%colors.length];bit.style.setProperty('--angle',(Math.PI*2*i/72)+'rad');bit.style.setProperty('--distance',(110+Math.random()*260)+'px');bit.style.setProperty('--spin',(Math.random()*540-270)+'deg');bit.style.animationDelay=(Math.random()*.18)+'s';layer.appendChild(bit)}
+ const title=document.createElement('div');title.className='finish-banner';title.innerHTML='<span>✦</span><strong>تم فكّ التشابك!</strong><small>NOISE · BUBBLE RUSH</small>';layer.appendChild(title);
+ document.body.appendChild(layer);setTimeout(()=>layer.remove(),3600);
  const board=$('playerBoard');board.classList.remove('puzzle-won');void board.offsetWidth;board.classList.add('puzzle-won');
 }
+
 
 function showMistake(reset){const layer=document.createElement('div');layer.className='heart-feedback'+(reset?' heart-reset':'');layer.innerHTML='<div class="broken-heart">💔</div><strong>'+(reset?'إعادة اللغز':'محاولة خاطئة')+'</strong><span>'+(reset?'ثلاثة أخطاء… نبدأ من جديد':'هذا الخيط محجوب، جرّب ترتيبًا آخر')+'</span>';document.body.appendChild(layer);setTimeout(()=>layer.classList.add('visible'),10);setTimeout(()=>layer.remove(),reset?2400:1300)}
 async function removePlayer(id){if(!confirm('حذف هذا اللاعب وطرده من الجولة؟'))return;try{await api('/api/admin/players/'+encodeURIComponent(id),{method:'DELETE'});if(selectedId===id)selectedId=null;toast('تم حذف اللاعب');renderState()}catch(e){toast(e.message)}}
