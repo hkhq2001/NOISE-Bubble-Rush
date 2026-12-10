@@ -43,13 +43,19 @@ function makePuzzle(n,difficulty){
  }
  const nodes=chosen.nodes;
  const sorted=chosen.pairs.sort((a,b)=>a.z-b.z);
- const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],blockers:[]}));
- // A real crossing blocks the lower thread: the upper thread must be cleared first.
- for(let i=0;i<threads.length;i++)for(let j=i+1;j<threads.length;j++){
-  const lower=threads[i],upper=threads[j];
-  if(cross(nodes[lower.a],nodes[lower.b],nodes[upper.a],nodes[upper.b]))lower.blockers.push(upper.id);
- }
+ const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],layer:i}));
+ // Layering is explicit: a higher thread physically lies above and obstructs a lower one.
  return{width:1000,height:700,shape,nodes,threads,crossings:chosen.crossings};
+}
+function segmentsCross(a,b,c,d){
+ const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+ const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
+ return o1*o2 < -1 && o3*o4 < -1;
+}
+function activeBlockers(puzzle,thread,removed){
+ const a=puzzle.nodes[thread.a],b=puzzle.nodes[thread.b];
+ return puzzle.threads.filter(other=>other.id!==thread.id&&!removed.includes(other.id)&&other.layer>thread.layer)
+  .filter(other=>segmentsCross(a,b,puzzle.nodes[other.a],puzzle.nodes[other.b])).map(other=>other.id);
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,removed:p.removed.includes(t.id)}))}:null,removed:p.removed||[]};}
 function state(admin=false){return{status:game.status,threadCount:game.threadCount,difficulty:game.difficulty,round:game.round,players:game.players.map(view),...(admin?{history:game.history,startedAt:game.startedAt,roundId:game.roundId}:{})};}
@@ -76,7 +82,7 @@ async function handle(req,res){
  if(p==="/api/admin/start"&&m==="POST"){if(!game.players.length)return fail(res,"أضف لاعبين أولًا");if(game.status!=="lobby")return fail(res,"أعد الجولة الحالية أولًا",409);game.status="running";game.round++;game.startedAt=Date.now();game.roundId=randomUUID();for(const x of game.players)Object.assign(x,{status:"playing",moves:0,errors:0,attempts:0,removed:[],elapsedMs:null,startedAt:game.startedAt,puzzle:makePuzzle(game.threadCount,game.difficulty)});broadcast();return reply(res,{ok:true})}
  if(p==="/api/admin/pause"&&m==="POST"){if(game.status==="running"){game.status="paused";game.pausedAt=Date.now()}else if(game.status==="paused"){game.status="running";game.pausedTotal=(game.pausedTotal||0)+Date.now()-game.pausedAt;game.pausedAt=null}else return fail(res,"لا توجد جولة نشطة",409);broadcast();return reply(res,{ok:true})}
  if(p==="/api/admin/reset"&&m==="POST"){game.status="lobby";game.roundId=null;game.startedAt=null;game.pausedAt=null;game.pausedTotal=0;for(const x of game.players)Object.assign(x,{status:"waiting",moves:0,errors:0,attempts:0,removed:[],elapsedMs:null,puzzle:null});broadcast();return reply(res,{ok:true})}
- if(p==="/api/player/attempt"&&m==="POST"){if(!me)return fail(res,"سجّل دخولك كلاعب",401);if(game.status!=="running"||me.status!=="playing"||!me.puzzle)return fail(res,"اللعبة ليست نشطة",409);const id=String((await body(req)).threadId),t=me.puzzle.threads.find(x=>x.id===id);if(!t||me.removed.includes(id))return fail(res,"هذا الخيط غير متاح",400);const blocked=t.blockers.some(b=>!me.removed.includes(b));me.attempts++;me.moves++;if(blocked){me.errors++;me.totalErrors=(me.totalErrors||0)+1;if(me.errors>=3){me.removed=[];me.errors=0;me.moves=0;me.attempts=0;me.elapsedMs=null;me.finishedAt=null;me.startedAt=Date.now();broadcast();return reply(res,{ok:true,reset:true,message:"ثلاثة أخطاء! أُعيد لغزك من البداية دون التأثير على بقية اللاعبين",player:view(me)})}broadcast();return reply(res,{ok:true,blocked:true,errors:me.errors,message:"هذا الخيط محجوب بخيط آخر. حاول ترتيب الفك بشكل صحيح.",player:view(me)})}
+ if(p==="/api/player/attempt"&&m==="POST"){if(!me)return fail(res,"سجّل دخولك كلاعب",401);if(game.status!=="running"||me.status!=="playing"||!me.puzzle)return fail(res,"اللعبة ليست نشطة",409);const id=String((await body(req)).threadId),t=me.puzzle.threads.find(x=>x.id===id);if(!t||me.removed.includes(id))return fail(res,"هذا الخيط غير متاح",400);const blockers=activeBlockers(me.puzzle,t,me.removed);const blocked=blockers.length>0;me.attempts++;me.moves++;if(blocked){me.errors++;me.totalErrors=(me.totalErrors||0)+1;if(me.errors>=3){me.removed=[];me.errors=0;me.moves=0;me.attempts=0;me.elapsedMs=null;me.finishedAt=null;me.startedAt=Date.now();broadcast();return reply(res,{ok:true,reset:true,message:"ثلاثة أخطاء! أُعيد لغزك من البداية دون التأثير على بقية اللاعبين",player:view(me)})}broadcast();return reply(res,{ok:true,blocked:true,errors:me.errors,message:"هذا الخيط محجوب بخيط آخر. حاول ترتيب الفك بشكل صحيح.",player:view(me)})}
  me.removed.push(id);if(me.removed.length===game.threadCount){me.status="finished";me.elapsedMs=Date.now()-me.startedAt-(me.pausedTotal||0);me.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:me.id,name:me.name,elapsedMs:me.elapsedMs,moves:me.moves,finishedAt:me.finishedAt})}broadcast();return reply(res,{ok:true,completed:me.status==="finished",player:view(me)})}
  if(p==="/api/history"&&m==="GET")return reply(res,{results:game.history});
  return fail(res,"المسار غير موجود",404);
