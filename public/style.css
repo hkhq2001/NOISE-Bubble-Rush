@@ -77,3 +77,10 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 .rank-time{font-variant-numeric:tabular-nums;color:#a9e7ff;font-weight:700;white-space:nowrap}
 .rank-errors{font-size:12px;color:#ff9fb5;white-space:nowrap}
 @media(max-width:480px){.rank-row{grid-template-columns:30px minmax(50px,1fr) auto;gap:7px;padding:10px}.rank-errors{grid-column:2/4;text-align:right}.rank-time{font-size:12px}}
+
+
+/* Clearer 3D thread and endpoint visibility */
+.thread-hit line:nth-of-type(1){stroke-width:29;opacity:.82;filter:drop-shadow(0 8px 5px #000b)}
+.thread-hit line:nth-of-type(2){stroke-width:22;filter:drop-shadow(0 5px 3px #000b) drop-shadow(0 0 7px currentColor)}
+.thread-hit line:nth-of-type(3){stroke-width:4;stroke-opacity:.82}
+.thread-hit circle{stroke:#fff;stroke-width:4;filter:drop-shadow(0 4px 5px #000c) drop-shadow(0 0 6px #fff7)}
