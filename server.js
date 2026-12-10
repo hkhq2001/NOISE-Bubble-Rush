@@ -12,10 +12,56 @@ function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";
 const session=req=>sessions.get(cookies(req).noise_session)||null, cookie=t=>`noise_session=${encodeURIComponent(t)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;
 async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large")}try{return s?JSON.parse(s):{}}catch{return{}}}
 function makePuzzle(n,difficulty){
- const shape=difficulty==="easy"?"flower":difficulty==="hard"?"maze":(["flower","maze","arc"].at(Math.floor(Math.random()*3)));
- const nodes=Array.from({length:n*2},(_,i)=>{const a=2*Math.PI*i/(n*2)-Math.PI/2;const r=shape==="maze"?(i%2?230:315):shape==="arc"?300+((i%3)-1)*35:270;return{x:500+r*Math.cos(a),y:350+r*.68*Math.sin(a)}});
- const threads=Array.from({length:n},(_,i)=>{let a=i,b=i+n;if(shape==="maze"){a=(i*3)%(n*2);b=(a+n+(i%3))%(n*2);if(a===b)b=(b+1)%(n*2)}else if(shape==="arc"){a=(i*2)%(n*2);b=(a+n+(i%2?1:0))%(n*2);if(a===b)b=(b+1)%(n*2)}return{id:"t"+i,a,b,color:COLORS[i%COLORS.length],blockers:Array.from({length:n-i-1},(_,k)=>"t"+(i+k+1))}});
- return{width:1000,height:700,shape,nodes,threads};
+ const level={easy:{cross:.24,tries:12},medium:{cross:.48,tries:42},hard:{cross:.72,tries:110}}[difficulty]||{cross:.48,tries:42};
+ const shapes=difficulty==="easy"?["house","diamond","flower"]:difficulty==="medium"?["house","diamond","flower","random"]:["random","maze","flower","house","crystal"];
+ const shape=shapes[Math.floor(Math.random()*shapes.length)];
+ const rand=()=>Math.random();
+ function point(){
+  let x,y;
+  if(shape==="house"){
+   const pts=[[170,570],[170,310],[500,105],[830,310],[830,570]];
+   const edges=[[0,1],[1,2],[2,3],[3,4],[4,0]];
+   const e=edges[Math.floor(rand()*edges.length)],t=.08+rand()*.84;
+   x=pts[e[0]][0]*(1-t)+pts[e[1]][0]*t+(rand()-.5)*90;
+   y=pts[e[0]][1]*(1-t)+pts[e[1]][1]*t+(rand()-.5)*90;
+  }else if(shape==="diamond"||shape==="crystal"){
+   const u=rand()*2-1,v=rand()*2-1;
+   const scale=shape==="crystal"?Math.max(Math.abs(u),Math.abs(v)):.5*(Math.abs(u)+Math.abs(v));
+   x=500+u*330;y=350+v*255;
+   if(scale<.08)return point();
+  }else if(shape==="flower"){
+   const a=rand()*Math.PI*2,r=125+Math.pow(rand(),.7)*220*(.68+.32*Math.cos(5*a));
+   x=500+Math.cos(a)*r;y=350+Math.sin(a)*r*.72;
+  }else if(shape==="maze"){
+   const band=Math.floor(rand()*5),t=rand();
+   x=150+t*700;y=135+band*105+(rand()-.5)*55;
+   if(rand()<.5){const z=x;x=150+band*175+(rand()-.5)*55;y=130+rand()*440;}
+  }else{
+   x=105+rand()*790;y=85+rand()*530;
+  }
+  return{x:Math.max(65,Math.min(935,x)),y:Math.max(65,Math.min(635,y))};
+ }
+ function intersects(a,b,c,d){
+  const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  const ab1=cross(a,b,c),ab2=cross(a,b,d),cd1=cross(c,d,a),cd2=cross(c,d,b);
+  return ab1*ab2 < -0.5 && cd1*cd2 < -0.5;
+ }
+ let best=null,bestScore=-1;
+ for(let attempt=0;attempt<level.tries;attempt++){
+  const pts=Array.from({length:n*2},point);
+  const order=pts.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  const pairs=Array.from({length:n},(_,i)=>({a:pts[order[i*2]],b:pts[order[i*2+1]]}));
+  const crossings=Array.from({length:n},()=>Array(n).fill(false));let count=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(intersects(pairs[i].a,pairs[i].b,pairs[j].a,pairs[j].b)){crossings[i][j]=true;count++}
+  const possible=n*(n-1)/2,ratio=possible?count/possible:0;
+  const score=1-Math.abs(ratio-level.cross);
+  if(score>bestScore){bestScore=score;best={pts,pairs,crossings,count}}
+  if(ratio>=level.cross*.88&&ratio<=level.cross*1.12)break;
+ }
+ const nodes=best.pts;
+ const threads=best.pairs.map((pair,i)=>({id:"t"+i,a:nodes.indexOf(pair.a),b:nodes.indexOf(pair.b),color:COLORS[(i*5+Math.floor(rand()*COLORS.length))%COLORS.length],blockers:best.crossings[i].map((v,j)=>v&&j>i?"t"+j:null).filter(Boolean),layer:i}));
+ return{width:1000,height:700,shape,nodes,threads,crossings:best.count,difficulty};
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,removed:p.removed.includes(t.id)}))}:null,removed:p.removed||[]};}
 function state(admin=false){return{status:game.status,threadCount:game.threadCount,difficulty:game.difficulty,round:game.round,players:game.players.map(view),...(admin?{history:game.history,startedAt:game.startedAt,roundId:game.roundId}:{})};}
