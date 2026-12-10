@@ -35,6 +35,14 @@ function makePuzzle(n,difficulty){
   if(difficulty==="medium"){for(let k=order.length-1;k>0;k--){const j=Math.floor(rand()*(k+1));[order[k],order[j]]=[order[j],order[k]]}}
   const pairs=[];
   for(let i=0;i<n;i++){const a=difficulty==="hard"?order[i]:order[i*2],b=difficulty==="hard"?order[i+n]:order[i*2+1];pairs.push({a,b,z:rand()})}
+  // Make the actual blockers endpoint-on-thread contacts, never line crossings.
+  // A higher thread's endpoint is placed directly on a lower thread.
+  const pointBlockTarget=Math.min(Math.floor(n/2),difficulty==="easy"?Math.max(1,Math.floor(n*.18)):difficulty==="medium"?Math.max(2,Math.floor(n*.5)):Math.max(4,Math.floor(n*.95)));
+  pairs.sort((a,b)=>a.z-b.z);
+  for(let k=0;k<pointBlockTarget;k++){
+   const lower=pairs[k],upper=pairs[n-1-k],a=nodes[lower.a],b=nodes[lower.b],t=.38+rand()*.24;
+   nodes[upper.a]={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  }
   let crossings=0;
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(cross(nodes[pairs[i].a],nodes[pairs[i].b],nodes[pairs[j].a],nodes[pairs[j].b]))crossings++;
   if(!chosen||crossings>chosen.crossings)chosen={nodes,pairs,crossings};
@@ -43,7 +51,11 @@ function makePuzzle(n,difficulty){
  const nodes=chosen.nodes;
  const sorted=chosen.pairs.sort((a,b)=>a.z-b.z);
  const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],blockers:[]}));
- for(let i=0;i<threads.length;i++)for(let j=i+1;j<threads.length;j++)if(cross(nodes[threads[i].a],nodes[threads[i].b],nodes[threads[j].a],nodes[threads[j].b]))threads[i].blockers.push(threads[j].id);
+ const pointOnSegment=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;if(!len2)return Math.hypot(p.x-a.x,p.y-a.y)<=4;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2));return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy))<=4};
+ for(let i=0;i<threads.length;i++)for(let j=i+1;j<threads.length;j++){
+  const lower=threads[i],upper=threads[j],a=nodes[lower.a],b=nodes[lower.b];
+  if(pointOnSegment(nodes[upper.a],a,b)||pointOnSegment(nodes[upper.b],a,b))lower.blockers.push(upper.id);
+ }
  return{width:1000,height:700,shape,nodes,threads,crossings:chosen.crossings};
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,removed:p.removed.includes(t.id)}))}:null,removed:p.removed||[]};}
