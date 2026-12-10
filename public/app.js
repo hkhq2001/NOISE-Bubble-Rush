@@ -19,11 +19,28 @@ async function attempt(id){
    const circles=group.querySelectorAll('circle');
    const a=player.puzzle.nodes[thread.a],b=player.puzzle.nodes[thread.b],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
    if(circles.length>=2){
-    circles[0].animate([{cx:a.x,cy:a.y},{cx:mx,cy:my}],{duration:560,easing:'cubic-bezier(.2,.75,.25,1)',fill:'forwards'});
-    circles[1].animate([{cx:b.x,cy:b.y},{cx:mx,cy:my}],{duration:560,easing:'cubic-bezier(.2,.75,.25,1)',fill:'forwards'});
+    const svgNS='http://www.w3.org/2000/svg';
+    const moveBall=(circle,from,to)=>{
+     for(const [attribute,start,end] of [['cx',from.x,to.x],['cy',from.y,to.y]]){
+      const motion=document.createElementNS(svgNS,'animate');
+      motion.setAttribute('attributeName',attribute);
+      motion.setAttribute('from',String(start));
+      motion.setAttribute('to',String(end));
+      motion.setAttribute('dur','620ms');
+      motion.setAttribute('calcMode','spline');
+      motion.setAttribute('keySplines','.2 .75 .25 1');
+      motion.setAttribute('keyTimes','0;1');
+      motion.setAttribute('fill','freeze');
+      circle.appendChild(motion);
+      motion.beginElement();
+     }
+    };
+    moveBall(circles[0],a,{x:mx,y:my});
+    moveBall(circles[1],b,{x:mx,y:my});
    }
-   group.animate([{opacity:1},{opacity:0,transform:'scale(.96)'}],{duration:560,easing:'ease-in',fill:'forwards'});
-   await new Promise(resolve=>setTimeout(resolve,570));
+   const threadLines=group.querySelectorAll('line');
+   threadLines.forEach(line=>line.animate([{opacity:1,strokeWidth:getComputedStyle(line).strokeWidth},{opacity:0,strokeWidth:0}],{duration:620,easing:'ease-in',fill:'forwards'}));
+   await new Promise(resolve=>setTimeout(resolve,640));
   }
   const j=await api('/api/player/attempt',{method:'POST',body:JSON.stringify({threadId:id})});player=j.player;
   if(j.blocked){toast(j.message);showMistake(false)}
