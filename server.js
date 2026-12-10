@@ -31,9 +31,10 @@ function makePuzzle(n,difficulty){
  let chosen=null;
  for(let attempt=0;attempt<180;attempt++){
   const nodes=Array.from({length:n*2},()=>pointOnShape());
-  const order=nodes.map((_,i)=>i);for(let k=order.length-1;k>0;k--){const j=Math.floor(rand()*(k+1));[order[k],order[j]]=[order[j],order[k]]}
+  let order=nodes.map((p,i)=>({i,a:Math.atan2(p.y-350,p.x-500)})).sort((a,b)=>a.a-b.a).map(v=>v.i);
+  if(difficulty==="medium"){for(let k=order.length-1;k>0;k--){const j=Math.floor(rand()*(k+1));[order[k],order[j]]=[order[j],order[k]]}}
   const pairs=[];
-  for(let i=0;i<n;i++)pairs.push({a:order[i*2],b:order[i*2+1],z:rand()})
+  for(let i=0;i<n;i++){const a=difficulty==="hard"?order[i]:order[i*2],b=difficulty==="hard"?order[i+n]:order[i*2+1];pairs.push({a,b,z:rand()})}
   let crossings=0;
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(cross(nodes[pairs[i].a],nodes[pairs[i].b],nodes[pairs[j].a],nodes[pairs[j].b]))crossings++;
   if(!chosen||crossings>chosen.crossings)chosen={nodes,pairs,crossings};
