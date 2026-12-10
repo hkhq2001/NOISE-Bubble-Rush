@@ -29,3 +29,24 @@ footer{text-align:center;padding:25px;color:#827b90;font-size:12px}
 @media(max-width:560px){header{padding:16px}.tag{font-size:10px}.panel{border-radius:21px;padding:20px 15px}.hero{min-height:400px}.o1{right:14px}.o2{left:14px}.actions button{flex:1}.board-wrap{padding:4px;border-radius:15px}.stats span{flex:1 1 40%;text-align:center}.playerline{align-items:flex-start;flex-direction:column}.playerline small{text-align:right}.admin-overview{grid-template-columns:1fr}.row{flex-wrap:wrap}.row button{width:100%}}
 
 .thread-hit{cursor:pointer;touch-action:manipulation}.thread-hit line{transition:opacity .15s,stroke-width .15s}.thread-hit:active line{stroke-width:25}.active-board{max-width:100%;width:100%;height:auto;display:block;touch-action:manipulation}.viewer-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#242331;border:1px solid #393647;border-radius:13px;padding:12px;margin:12px 0}.viewer-head span{color:var(--muted);font-size:12px}.viewer-nav{display:flex;justify-content:space-between;align-items:center;margin:10px 0 20px}.viewer-nav span{color:var(--muted)}#watchPlayers .playerline,#adminPlayers .playerline{cursor:pointer}#adminBoard,#watchBoard{margin-top:12px}.board-wrap .board{max-width:100%}
+
+/* Bubble Rush visual identity */
+body{background-color:#0d0d16;background-image:radial-gradient(circle at 12% 18%,#ed72ae1c 0 2px,transparent 3px),radial-gradient(circle at 88% 24%,#438ce933 0 3px,transparent 4px),radial-gradient(circle at 76% 82%,#43b47b22 0 4px,transparent 5px),radial-gradient(circle at 24% 76%,#f2c34e20 0 3px,transparent 4px),radial-gradient(ellipse at 50% -15%,#342844 0,#11111b 58%,#090910 100%);background-size:120px 130px,170px 180px,210px 190px,160px 170px,auto}
+.panel:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.42;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 300'%3E%3Cpath d='M-30 210 C70 70 120 290 220 150 S370 30 450 160 S560 240 640 90' fill='none' stroke='%23ed72ae' stroke-opacity='.28' stroke-width='3'/%3E%3Cpath d='M-20 250 C80 110 150 310 250 180 S410 70 500 190 S580 260 640 130' fill='none' stroke='%23438ce9' stroke-opacity='.25' stroke-width='2'/%3E%3C/svg%3E");background-size:cover}
+.panel>*{position:relative;z-index:1}
+.hero:after{content:"";position:absolute;width:190px;height:190px;right:-55px;top:-65px;border-radius:50%;border:1px solid #ed72ae55;box-shadow:0 0 0 18px #ed72ae0b,0 0 0 38px #438ce90a, inset 0 0 35px #ed72ae22;pointer-events:none}
+.hero{isolation:isolate}
+.hero h1 em{text-shadow:0 0 26px #ed72ae66}
+.board-wrap{position:relative;overflow:hidden;background:radial-gradient(circle at 20% 25%,#ed72ae18 0 4px,transparent 5px),radial-gradient(circle at 80% 70%,#438ce925 0 5px,transparent 6px),radial-gradient(ellipse,#29263a,#11111b);box-shadow:inset 0 0 40px #0008,0 12px 35px #0005}
+.board-wrap:before,.board-wrap:after{content:"";position:absolute;border-radius:50%;pointer-events:none;z-index:0}
+.board-wrap:before{width:34px;height:34px;top:12%;left:8%;border:2px solid #ed72ae88;box-shadow:inset 4px 4px 9px #fff2,0 0 18px #ed72ae55}
+.board-wrap:after{width:18px;height:18px;right:9%;bottom:12%;background:radial-gradient(circle at 30% 25%,#fff,#438ce9 45%,#244b8c);box-shadow:0 0 20px #438ce966}
+.board{position:relative;z-index:1}
+.thread-hit line{filter:drop-shadow(0 3px 4px #0009)}
+.thread-hit circle{filter:drop-shadow(0 0 7px currentColor)}
+#playerBoard.puzzle-won{animation:winPulse .8s ease-in-out 3;border-color:#f2c34e;box-shadow:0 0 0 2px #f2c34e55,0 0 42px #f2c34e55}
+@keyframes winPulse{50%{transform:scale(1.018);filter:brightness(1.35)}}
+.celebration{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:100}
+.celebration i{position:absolute;top:-20px;width:8px;height:14px;border-radius:3px;animation:confettiFall 2.5s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes confettiFall{to{transform:translate3d(var(--drift),110vh,0) rotate(760deg);opacity:.1}}
+@media(prefers-reduced-motion:reduce){.celebration i{animation-duration:.2s}#playerBoard.puzzle-won{animation:none}}
