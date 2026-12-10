@@ -12,58 +12,37 @@ function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";
 const session=req=>sessions.get(cookies(req).noise_session)||null, cookie=t=>`noise_session=${encodeURIComponent(t)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;
 async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large")}try{return s?JSON.parse(s):{}}catch{return{}}}
 function makePuzzle(n,difficulty){
- const level={easy:{cross:.24,tries:12},medium:{cross:.48,tries:42},hard:{cross:.72,tries:110}}[difficulty]||{cross:.48,tries:42};
- const shapes=difficulty==="easy"?["house","diamond","flower"]:difficulty==="medium"?["house","diamond","flower","random"]:["random","maze","flower","house","crystal"];
+ const shapes=["house","diamond","star","zigzag","random","crystal","flower"];
  const shape=shapes[Math.floor(Math.random()*shapes.length)];
+ const polygon=shape==="house"?[[180,570],[180,310],[500,90],[820,310],[820,570],[180,570]]:
+ shape==="diamond"?[[500,65],[900,350],[500,635],[100,350],[500,65]]:
+ shape==="star"?Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.PI/5,r=i%2?165:390;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):
+ shape==="zigzag"?[[90,130],[300,90],[180,310],[440,250],[330,500],[610,420],[530,650],[900,560]]:
+ shape==="crystal"?[[330,70],[700,100],[920,340],[700,610],[300,640],[80,350]]:
+ shape==="flower"?Array.from({length:12},(_,i)=>{const a=-Math.PI/2+i*Math.PI/6,r=i%2?245:390;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):null;
  const rand=()=>Math.random();
- function point(){
-  let x,y;
-  if(shape==="house"){
-   const pts=[[170,570],[170,310],[500,105],[830,310],[830,570]];
-   const edges=[[0,1],[1,2],[2,3],[3,4],[4,0]];
-   const e=edges[Math.floor(rand()*edges.length)],t=.08+rand()*.84;
-   x=pts[e[0]][0]*(1-t)+pts[e[1]][0]*t+(rand()-.5)*90;
-   y=pts[e[0]][1]*(1-t)+pts[e[1]][1]*t+(rand()-.5)*90;
-  }else if(shape==="diamond"||shape==="crystal"){
-   const u=rand()*2-1,v=rand()*2-1;
-   const scale=shape==="crystal"?Math.max(Math.abs(u),Math.abs(v)):.5*(Math.abs(u)+Math.abs(v));
-   x=500+u*330;y=350+v*255;
-   if(scale<.08)return point();
-  }else if(shape==="flower"){
-   const a=rand()*Math.PI*2,r=125+Math.pow(rand(),.7)*220*(.68+.32*Math.cos(5*a));
-   x=500+Math.cos(a)*r;y=350+Math.sin(a)*r*.72;
-  }else if(shape==="maze"){
-   const band=Math.floor(rand()*5),t=rand();
-   x=150+t*700;y=135+band*105+(rand()-.5)*55;
-   if(rand()<.5){const z=x;x=150+band*175+(rand()-.5)*55;y=130+rand()*440;}
-  }else{
-   x=105+rand()*790;y=85+rand()*530;
-  }
-  return{x:Math.max(65,Math.min(935,x)),y:Math.max(65,Math.min(635,y))};
+ function pointOnShape(){
+  if(shape==="random")return{x:85+rand()*830,y:65+rand()*570};
+  const edges=polygon.length-1,k=Math.floor(rand()*edges),t=.12+rand()*.76,A=polygon[k],B=polygon[k+1];
+  return{x:A[0]+(B[0]-A[0])*t+(rand()-.5)*30,y:A[1]+(B[1]-A[1])*t+(rand()-.5)*30};
  }
- function intersects(a,b,c,d){
-  const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
-  const ab1=cross(a,b,c),ab2=cross(a,b,d),cd1=cross(c,d,a),cd2=cross(c,d,b);
-  return ab1*ab2 < -0.5 && cd1*cd2 < -0.5;
+ function cross(a,b,c,d){const cross2=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);const x1=cross2(a,b,c),x2=cross2(a,b,d),x3=cross2(c,d,a),x4=cross2(c,d,b);return x1*x2 < -1 && x3*x4 < -1;}
+ const target=difficulty==="easy"?Math.max(1,Math.floor(n*.22)):difficulty==="medium"?Math.max(3,Math.floor(n*.55)):Math.max(5,Math.floor(n*1.05));
+ let chosen=null;
+ for(let attempt=0;attempt<100;attempt++){
+  const nodes=Array.from({length:n*2},()=>pointOnShape());
+  const pairs=[];
+  for(let i=0;i<n;i++){let a=Math.floor(rand()*nodes.length),b=Math.floor(rand()*nodes.length);while(b===a)b=Math.floor(rand()*nodes.length);pairs.push({a,b,z:rand()})}
+  let crossings=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(cross(nodes[pairs[i].a],nodes[pairs[i].b],nodes[pairs[j].a],nodes[pairs[j].b]))crossings++;
+  if(!chosen||crossings>chosen.crossings)chosen={nodes,pairs,crossings};
+  if(crossings>=target)break;
  }
- let best=null,bestScore=-1;
- for(let attempt=0;attempt<level.tries;attempt++){
-  const pts=Array.from({length:n*2},point);
-  const order=pts.map((p,i)=>({i,a:Math.atan2(p.y-350,p.x-500)})).sort((a,b)=>a.a-b.a).map(v=>v.i);
-  let pairs;
-  if(difficulty==="easy"){pairs=Array.from({length:n},(_,i)=>({a:pts[order[i*2]],b:pts[order[i*2+1]]}));}
-  else if(difficulty==="hard"){pairs=Array.from({length:n},(_,i)=>({a:pts[order[i]],b:pts[order[i+n]]}));for(let i=pairs.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]]}}
-  else {const shuffled=order.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}pairs=Array.from({length:n},(_,i)=>({a:pts[shuffled[i*2]],b:pts[shuffled[i*2+1]]}));}
-  const crossings=Array.from({length:n},()=>Array(n).fill(false));let count=0;
-  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(intersects(pairs[i].a,pairs[i].b,pairs[j].a,pairs[j].b)){crossings[i][j]=true;count++}
-  const possible=n*(n-1)/2,ratio=possible?count/possible:0;
-  const score=1-Math.abs(ratio-level.cross);
-  if(score>bestScore){bestScore=score;best={pts,pairs,crossings,count}}
-  if(ratio>=level.cross*.88&&ratio<=level.cross*1.12)break;
- }
- const nodes=best.pts;
- const threads=best.pairs.map((pair,i)=>({id:"t"+i,a:nodes.indexOf(pair.a),b:nodes.indexOf(pair.b),color:COLORS[(i*5+Math.floor(rand()*COLORS.length))%COLORS.length],blockers:best.crossings[i].map((v,j)=>v&&j>i?"t"+j:null).filter(Boolean),layer:i}));
- return{width:1000,height:700,shape,nodes,threads,crossings:best.count,difficulty};
+ const nodes=chosen.nodes;
+ const sorted=chosen.pairs.sort((a,b)=>b.z-a.z);
+ const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],blockers:[]}));
+ for(let i=0;i<threads.length;i++)for(let j=0;j<i;j++)if(cross(nodes[threads[i].a],nodes[threads[i].b],nodes[threads[j].a],nodes[threads[j].b]))threads[i].blockers.push(threads[j].id);
+ return{width:1000,height:700,shape,nodes,threads,crossings:chosen.crossings};
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,removed:p.removed.includes(t.id)}))}:null,removed:p.removed||[]};}
 function state(admin=false){return{status:game.status,threadCount:game.threadCount,difficulty:game.difficulty,round:game.round,players:game.players.map(view),...(admin?{history:game.history,startedAt:game.startedAt,roundId:game.roundId}:{})};}
