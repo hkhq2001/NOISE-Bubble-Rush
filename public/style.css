@@ -93,3 +93,15 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 .thread-hit:active{filter:brightness(1.22)}
 .board-wrap{background-image:radial-gradient(circle at 50% 50%,#ffffff08,transparent 65%),radial-gradient(ellipse at 20% 15%,#ff5ca82c,transparent 36%),radial-gradient(ellipse at 80% 80%,#38bdf82b,transparent 40%),linear-gradient(145deg,#292442,#11182b)}
 @media(prefers-reduced-motion:reduce){.thread-hit *{transition:none!important}}
+
+/* Completion celebration: radial burst, confetti and victory glow */
+.celebration{position:fixed;inset:0;z-index:300;pointer-events:none;overflow:hidden;background:radial-gradient(circle at 50% 48%,#f5d77a20,transparent 42%);animation:finishFade 3.5s ease forwards}
+.celebration i{position:absolute;width:9px;height:15px;border-radius:3px;box-shadow:0 0 12px currentColor;animation:finishBurst 1.65s cubic-bezier(.12,.72,.24,1) forwards;transform:translate(-50%,-50%)}
+.finish-banner{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%) scale(.65);display:flex;flex-direction:column;align-items:center;gap:7px;padding:24px 32px;border:1px solid #f7d987aa;border-radius:24px;background:linear-gradient(145deg,#29213af5,#121727f5);box-shadow:0 0 30px #f6d47a55,0 20px 60px #000a;color:#fff;white-space:nowrap;animation:finishTitle 2.8s cubic-bezier(.16,.8,.25,1) forwards}
+.finish-banner span{font-size:34px;color:#ffdc7c;text-shadow:0 0 18px #ffdc7c}
+.finish-banner strong{font-size:24px}.finish-banner small{font-size:10px;letter-spacing:3px;color:#d8c7a0}
+@keyframes finishBurst{0%{transform:translate(-50%,-50%) rotate(0) scale(.3);opacity:0}12%{opacity:1}100%{transform:translate(calc(-50% + cos(var(--angle))*var(--distance)),calc(-50% + sin(var(--angle))*var(--distance))) rotate(var(--spin)) scale(.7);opacity:0}}
+@keyframes finishTitle{0%{opacity:0;transform:translate(-50%,-50%) scale(.65)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}30%,78%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.96)}}
+@keyframes finishFade{0%,75%{opacity:1}100%{opacity:0}}
+.board.puzzle-won{animation:victoryGlow 1.3s ease-in-out 2}
+@keyframes victoryGlow{0%,100%{filter:drop-shadow(0 0 0 #f8d77800)}50%{filter:drop-shadow(0 0 24px #f8d778dd) brightness(1.25)}}
