@@ -12,14 +12,17 @@ function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";
 const session=req=>sessions.get(cookies(req).noise_session)||null, cookie=t=>`noise_session=${encodeURIComponent(t)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;
 async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large")}try{return s?JSON.parse(s):{}}catch{return{}}}
 function makePuzzle(n,difficulty){
- const shapes=["house","diamond","star","zigzag","random","crystal","flower"];
+ const shapes=["star","house","airplane","car","flower","cloud","diamond","crystal","zigzag","random"];
  const shape=shapes[Math.floor(Math.random()*shapes.length)];
  const polygon=shape==="house"?[[180,570],[180,310],[500,90],[820,310],[820,570],[180,570]]:
  shape==="diamond"?[[500,65],[900,350],[500,635],[100,350],[500,65]]:
  shape==="star"?Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.PI/5,r=i%2?165:390;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):
  shape==="zigzag"?[[90,130],[300,90],[180,310],[440,250],[330,500],[610,420],[530,650],[900,560]]:
  shape==="crystal"?[[330,70],[700,100],[920,340],[700,610],[300,640],[80,350]]:
- shape==="flower"?Array.from({length:12},(_,i)=>{const a=-Math.PI/2+i*Math.PI/6,r=i%2?245:390;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):null;
+ shape==="flower"?Array.from({length:16},(_,i)=>{const a=-Math.PI/2+i*Math.PI/8,r=i%2?190:365;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):
+ shape==="airplane"?[[500,55],[565,275],[900,390],[900,455],[565,405],[550,625],[650,675],[650,710],[500,665],[350,710],[350,675],[435,625],[435,405],[100,455],[100,390],[435,275],[500,55]]:
+ shape==="car"?[[145,470],[190,365],[300,300],[700,300],[810,365],[855,470],[900,490],[900,585],[100,585],[100,490],[145,470]]:
+ shape==="cloud"?Array.from({length:24},(_,i)=>{const a=-Math.PI/2+i*Math.PI/12;const r=[290,300,320,360,390,360,330,350,390,360,320,300,290,300,320,360,390,360,330,350,390,360,320,300][i];return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):null;
  const rand=()=>Math.random();
  function pointOnShape(){
   if(shape==="random")return{x:85+rand()*830,y:65+rand()*570};
