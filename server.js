@@ -12,43 +12,95 @@ function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";
 const session=req=>sessions.get(cookies(req).noise_session)||null, cookie=t=>`noise_session=${encodeURIComponent(t)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`;
 async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large")}try{return s?JSON.parse(s):{}}catch{return{}}}
 function makePuzzle(n,difficulty){
- const shapes=["star","house","airplane","car","flower","cloud","diamond","crystal","zigzag","random"];
+ const shapes=["house","airplane","car","flower","cloud","star","diamond","random"];
  const shape=shapes[Math.floor(Math.random()*shapes.length)];
- const polygon=shape==="house"?[[180,570],[180,310],[500,90],[820,310],[820,570],[180,570]]:
- shape==="diamond"?[[500,65],[900,350],[500,635],[100,350],[500,65]]:
- shape==="star"?Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.PI/5,r=i%2?165:390;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):
- shape==="zigzag"?[[90,130],[300,90],[180,310],[440,250],[330,500],[610,420],[530,650],[900,560]]:
- shape==="crystal"?[[330,70],[700,100],[920,340],[700,610],[300,640],[80,350]]:
- shape==="flower"?Array.from({length:16},(_,i)=>{const a=-Math.PI/2+i*Math.PI/8,r=i%2?190:365;return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):
- shape==="airplane"?[[500,55],[565,275],[900,390],[900,455],[565,405],[550,625],[650,675],[650,710],[500,665],[350,710],[350,675],[435,625],[435,405],[100,455],[100,390],[435,275],[500,55]]:
- shape==="car"?[[145,470],[190,365],[300,300],[700,300],[810,365],[855,470],[900,490],[900,585],[100,585],[100,490],[145,470]]:
- shape==="cloud"?Array.from({length:24},(_,i)=>{const a=-Math.PI/2+i*Math.PI/12;const r=[290,300,320,360,390,360,330,350,390,360,320,300,290,300,320,360,390,360,330,350,390,360,320,300][i];return[500+Math.cos(a)*r,350+Math.sin(a)*r]}):null;
- const rand=()=>Math.random();
- function pointOnShape(){
-  if(shape==="random")return{x:85+rand()*830,y:65+rand()*570};
-  const edges=polygon.length-1,k=Math.floor(rand()*edges),t=.12+rand()*.76,A=polygon[k],B=polygon[k+1];
-  return{x:A[0]+(B[0]-A[0])*t+(rand()-.5)*30,y:A[1]+(B[1]-A[1])*t+(rand()-.5)*30};
+ // Every template is drawn by its strokes; there is deliberately no background silhouette.
+ const templates={
+ house:[
+  [[180,570],[180,330],[500,100],[820,330],[820,570],[180,570]],
+  [[330,570],[330,410],[470,410],[470,570]],
+  [[570,390],[570,300],[700,300],[700,390]],
+  [[500,100],[500,570]]
+ ],
+ airplane:[
+  [[500,70],[500,650]],
+  [[500,285],[120,440],[110,405],[500,235]],
+  [[500,285],[880,440],[890,405],[500,235]],
+  [[500,500],[345,625],[345,590],[500,455]],
+  [[500,500],[655,625],[655,590],[500,455]],
+  [[500,150],[430,215],[500,195],[570,215],[500,150]]
+ ],
+ car:[
+  [[120,500],[165,405],[270,350],[360,245],[650,245],[740,350],[835,405],[880,500],[880,570],[120,570],[120,500]],
+  [[270,350],[730,350]],
+  [[360,245],[360,350]],
+  [[650,245],[650,350]],
+  [[250,570],[250,520],[350,520],[350,570]],
+  [[650,570],[650,520],[750,520],[750,570]]
+ ],
+ flower:[
+  [[500,365],[500,680]],
+  [[500,570],[390,500],[350,525],[500,600]],
+  [[500,570],[610,490],[650,520],[500,600]],
+  ...Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;const cx=500+Math.cos(a)*155,cy=300+Math.sin(a)*155;return Array.from({length:17},(_,j)=>{const t=j/16*Math.PI*2;return[cx+Math.cos(t)*92*Math.cos(a)-Math.sin(t)*52*Math.sin(a),cy+Math.cos(t)*92*Math.sin(a)+Math.sin(t)*52*Math.cos(a)]})})
+ ],
+ cloud:[
+  Array.from({length:81},(_,i)=>{const a=-Math.PI/2+i/80*Math.PI*2;const r=245+55*Math.sin(5*a)+22*Math.sin(9*a);return[500+Math.cos(a)*r,350+Math.sin(a)*r*.72]})
+ ],
+ star:[
+  Array.from({length:51},(_,i)=>{const a=-Math.PI/2+i/50*Math.PI*2,r=i%2?175:360;return[500+Math.cos(a)*r,350+Math.sin(a)*r]})
+ ],
+ diamond:[
+  [[500,70],[900,350],[500,630],[100,350],[500,70]],
+  [[100,350],[900,350]],[[500,70],[390,350],[500,630]],[[500,70],[610,350],[500,630]]
+ ],
+ random:[
+  Array.from({length:80},(_,i)=>[120+i/79*760,350+Math.sin(i/79*Math.PI*4)*190+Math.sin(i/79*Math.PI*9)*55])
+ ]
+ };
+ const paths=templates[shape];
+ const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const sampled=[];
+ for(const path of paths){
+  const pts=[];
+  for(let i=0;i<path.length-1;i++){
+   const a=path[i],b=path[i+1],steps=Math.max(2,Math.ceil(dist(a,b)/14));
+   for(let j=0;j<steps;j++){const t=j/steps;pts.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}
+  }
+  pts.push(path[path.length-1]);sampled.push(pts);
  }
- function cross(a,b,c,d){const cross2=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);const x1=cross2(a,b,c),x2=cross2(a,b,d),x3=cross2(c,d,a),x4=cross2(c,d,b);return x1*x2 < -1 && x3*x4 < -1;}
- const target=difficulty==="easy"?Math.max(1,Math.floor(n*.12)):difficulty==="medium"?Math.max(2,Math.floor(n*.32)):Math.max(3,Math.floor(n*.58));
- let chosen=null;
- for(let attempt=0;attempt<180;attempt++){
-  const nodes=Array.from({length:n*2},()=>pointOnShape());
-  let order=nodes.map((p,i)=>({i,a:Math.atan2(p.y-350,p.x-500)})).sort((a,b)=>a.a-b.a).map(v=>v.i);
-  if(difficulty==="medium"){for(let k=order.length-1;k>0;k--){const j=Math.floor(rand()*(k+1));[order[k],order[j]]=[order[j],order[k]]}}
-  const pairs=[];
-  for(let i=0;i<n;i++){const a=difficulty==="hard"?order[i]:order[i*2],b=difficulty==="hard"?order[i+n]:order[i*2+1];pairs.push({a,b,z:rand()})}
-  pairs.sort((a,b)=>a.z-b.z);
-  let crossings=0;
-  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(cross(nodes[pairs[i].a],nodes[pairs[i].b],nodes[pairs[j].a],nodes[pairs[j].b]))crossings++;
-  if(!chosen||crossings>chosen.crossings)chosen={nodes,pairs,crossings};
-  if(crossings>=target)break;
+ // Split the complete drawing into exactly n playable curved thread pieces.
+ const lengths=sampled.map(p=>p.slice(1).reduce((sum,v,i)=>sum+dist(p[i],v),0));
+ const total=lengths.reduce((a,b)=>a+b,0),cuts=Array.from({length:n+1},(_,i)=>total*i/n);
+ function pointAt(path,target){
+  let walked=0;
+  for(let i=1;i<path.length;i++){const seg=dist(path[i-1],path[i]);if(walked+seg>=target){const t=seg?(target-walked)/seg:0;return[path[i-1][0]+(path[i][0]-path[i-1][0])*t,path[i-1][1]+(path[i][1]-path[i-1][1])*t]}walked+=seg}
+  return path[path.length-1];
  }
- const nodes=chosen.nodes;
- const sorted=chosen.pairs.sort((a,b)=>a.z-b.z);
- const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],layer:i}));
- // Layering is explicit: a higher thread physically lies above and obstructs a lower one.
- return{width:1000,height:700,shape,outline:polygon||[],nodes,threads,crossings:chosen.crossings};
+ function slicePath(path,from,to){
+  const out=[pointAt(path,from)];let walked=0;
+  for(let i=1;i<path.length;i++){walked+=dist(path[i-1],path[i]);if(walked>from+1&&walked<to-1)out.push(path[i])}
+  out.push(pointAt(path,to));return out;
+ }
+ const pieces=[];
+ for(let k=0;k<n;k++){
+  const mid=(cuts[k]+cuts[k+1])/2;let base=0,pi=0;
+  for(;pi<lengths.length-1&&mid>base+lengths[pi];pi++)base+=lengths[pi];
+  const from=Math.max(0,cuts[k]-base),to=Math.min(lengths[pi],cuts[k+1]-base);
+  pieces.push(slicePath(sampled[pi],from,to));
+ }
+ const nodes=[],threads=[];
+ const layers=pieces.map((_,i)=>i).sort(()=>Math.random()-.5);
+ const zByIndex=new Map(layers.map((v,i)=>[v,i]));
+ for(let i=0;i<pieces.length;i++){
+  const pts=pieces[i],a=nodes.length,b=a+1;
+  nodes.push({x:pts[0][0],y:pts[0][1]},{x:pts[pts.length-1][0],y:pts[pts.length-1][1]});
+  threads.push({id:"t"+i,a,b,points:pts.map(([x,y])=>({x,y})),color:COLORS[i%COLORS.length],layer:zByIndex.get(i)});
+ }
+ function lineCross(a,b,c,d){const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return o(a,b,c)*o(a,b,d)<-1&&o(c,d,a)*o(c,d,b)<-1}
+ function pathsCross(p,q){for(let i=1;i<p.length;i++)for(let j=1;j<q.length;j++)if(lineCross(p[i-1],p[i],q[j-1],q[j]))return true;return false}
+ let crossings=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(pathsCross(threads[i].points,threads[j].points))crossings++;
+ return{width:1000,height:700,shape,outline:[],nodes,threads,crossings};
 }
 function segmentsCross(a,b,c,d){
  const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
@@ -56,9 +108,10 @@ function segmentsCross(a,b,c,d){
  return o1*o2 < -1 && o3*o4 < -1;
 }
 function activeBlockers(puzzle,thread,removed){
- const a=puzzle.nodes[thread.a],b=puzzle.nodes[thread.b];
+ const a=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
+ const hits=(p,q)=>{const orient=(u,v,w)=>(v.x-u.x)*(w.y-u.y)-(v.y-u.y)*(w.x-u.x);return orient(p[0],p[1],q[0])*orient(p[0],p[1],q[1]) < -1 && orient(q[0],q[1],p[0])*orient(q[0],q[1],p[1]) < -1};
  return puzzle.threads.filter(other=>other.id!==thread.id&&!removed.includes(other.id)&&other.layer>thread.layer)
-  .filter(other=>segmentsCross(a,b,puzzle.nodes[other.a],puzzle.nodes[other.b])).map(other=>other.id);
+ .filter(other=>{const b=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++)if(hits([a[i-1],a[i]],[b[j-1],b[j]]) )return true;return false}).map(other=>other.id);
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,blockers:activeBlockers(p.puzzle,t,p.removed||[]),removed:(p.removed||[]).includes(t.id)}))}:null,removed:p.removed||[]};}
 function roundElapsed(){if(!game.startedAt)return 0;const now=game.status==="paused"?game.pausedAt:Date.now();return Math.max(0,now-game.startedAt-(game.pausedTotal||0))}
