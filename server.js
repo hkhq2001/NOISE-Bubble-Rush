@@ -27,21 +27,22 @@ function makePuzzle(n,difficulty){
   return{x:A[0]+(B[0]-A[0])*t+(rand()-.5)*30,y:A[1]+(B[1]-A[1])*t+(rand()-.5)*30};
  }
  function cross(a,b,c,d){const cross2=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);const x1=cross2(a,b,c),x2=cross2(a,b,d),x3=cross2(c,d,a),x4=cross2(c,d,b);return x1*x2 < -1 && x3*x4 < -1;}
- const target=difficulty==="easy"?Math.max(1,Math.floor(n*.22)):difficulty==="medium"?Math.max(3,Math.floor(n*.55)):Math.max(5,Math.floor(n*1.05));
+ const target=difficulty==="easy"?Math.max(1,Math.floor(n*.22)):difficulty==="medium"?Math.max(4,Math.floor(n*.85)):Math.max(8,Math.floor(n*1.6));
  let chosen=null;
- for(let attempt=0;attempt<100;attempt++){
+ for(let attempt=0;attempt<180;attempt++){
   const nodes=Array.from({length:n*2},()=>pointOnShape());
+  const order=nodes.map((_,i)=>i);for(let k=order.length-1;k>0;k--){const j=Math.floor(rand()*(k+1));[order[k],order[j]]=[order[j],order[k]]}
   const pairs=[];
-  for(let i=0;i<n;i++){let a=Math.floor(rand()*nodes.length),b=Math.floor(rand()*nodes.length);while(b===a)b=Math.floor(rand()*nodes.length);pairs.push({a,b,z:rand()})}
+  for(let i=0;i<n;i++)pairs.push({a:order[i*2],b:order[i*2+1],z:rand()})
   let crossings=0;
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(cross(nodes[pairs[i].a],nodes[pairs[i].b],nodes[pairs[j].a],nodes[pairs[j].b]))crossings++;
   if(!chosen||crossings>chosen.crossings)chosen={nodes,pairs,crossings};
   if(crossings>=target)break;
  }
  const nodes=chosen.nodes;
- const sorted=chosen.pairs.sort((a,b)=>b.z-a.z);
+ const sorted=chosen.pairs.sort((a,b)=>a.z-b.z);
  const threads=sorted.map((p,i)=>({id:"t"+i,a:p.a,b:p.b,color:COLORS[i%COLORS.length],blockers:[]}));
- for(let i=0;i<threads.length;i++)for(let j=0;j<i;j++)if(cross(nodes[threads[i].a],nodes[threads[i].b],nodes[threads[j].a],nodes[threads[j].b]))threads[i].blockers.push(threads[j].id);
+ for(let i=0;i<threads.length;i++)for(let j=i+1;j<threads.length;j++)if(cross(nodes[threads[i].a],nodes[threads[i].b],nodes[threads[j].a],nodes[threads[j].b]))threads[i].blockers.push(threads[j].id);
  return{width:1000,height:700,shape,nodes,threads,crossings:chosen.crossings};
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,removed:p.removed.includes(t.id)}))}:null,removed:p.removed||[]};}
