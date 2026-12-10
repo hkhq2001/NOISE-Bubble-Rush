@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import {randomUUID} from "node:crypto";
 import {WebSocketServer} from "ws";
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),"public"),PORT=Number(process.env.PORT||10000);
-const COLORS=["#ef5350","#3988ed","#36ad75","#f0b82e","#a16ad6","#ed72ae"],MIN=2,MAX=30;
+const COLORS=["#ff3b5f","#22a7ff","#20d6a1","#ffc247","#a879ff","#ff70bd","#8bdc3f","#ff8747","#48e0e8","#d4e34a","#bd76ff","#ff6688"],MIN=2,MAX=30;
 const game={status:"lobby",threadCount:12,difficulty:"medium",round:0,players:[],history:[],startedAt:null,pausedAt:null,roundId:null},sessions=new Map(),clients=new Set();
 const reply=(r,d,s=200,h={})=>{r.writeHead(s,{"content-type":"application/json; charset=utf-8",...h});r.end(JSON.stringify(d));},fail=(r,e,s=400)=>reply(r,{error:e},s);
 function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";")){const i=p.indexOf("=");if(i>0)try{o[p.slice(0,i).trim()]=decodeURIComponent(p.slice(i+1).trim())}catch{}}return o}
@@ -27,7 +27,7 @@ function makePuzzle(n,difficulty){
   return{x:A[0]+(B[0]-A[0])*t+(rand()-.5)*30,y:A[1]+(B[1]-A[1])*t+(rand()-.5)*30};
  }
  function cross(a,b,c,d){const cross2=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);const x1=cross2(a,b,c),x2=cross2(a,b,d),x3=cross2(c,d,a),x4=cross2(c,d,b);return x1*x2 < -1 && x3*x4 < -1;}
- const target=difficulty==="easy"?Math.max(1,Math.floor(n*.22)):difficulty==="medium"?Math.max(4,Math.floor(n*.85)):Math.max(8,Math.floor(n*1.6));
+ const target=difficulty==="easy"?Math.max(1,Math.floor(n*.18)):difficulty==="medium"?Math.max(2,Math.floor(n*.5)):Math.max(4,Math.floor(n*.95));
  let chosen=null;
  for(let attempt=0;attempt<180;attempt++){
   const nodes=Array.from({length:n*2},()=>pointOnShape());
@@ -71,7 +71,7 @@ async function handle(req,res){
  if(p==="/api/admin/start"&&m==="POST"){if(!game.players.length)return fail(res,"أضف لاعبين أولًا");if(game.status!=="lobby")return fail(res,"أعد الجولة الحالية أولًا",409);game.status="running";game.round++;game.startedAt=Date.now();game.roundId=randomUUID();for(const x of game.players)Object.assign(x,{status:"playing",moves:0,errors:0,attempts:0,removed:[],elapsedMs:null,startedAt:game.startedAt,puzzle:makePuzzle(game.threadCount,game.difficulty)});broadcast();return reply(res,{ok:true})}
  if(p==="/api/admin/pause"&&m==="POST"){if(game.status==="running"){game.status="paused";game.pausedAt=Date.now()}else if(game.status==="paused"){game.status="running";game.pausedTotal=(game.pausedTotal||0)+Date.now()-game.pausedAt;game.pausedAt=null}else return fail(res,"لا توجد جولة نشطة",409);broadcast();return reply(res,{ok:true})}
  if(p==="/api/admin/reset"&&m==="POST"){game.status="lobby";game.roundId=null;game.startedAt=null;game.pausedAt=null;game.pausedTotal=0;for(const x of game.players)Object.assign(x,{status:"waiting",moves:0,errors:0,attempts:0,removed:[],elapsedMs:null,puzzle:null});broadcast();return reply(res,{ok:true})}
- if(p==="/api/player/attempt"&&m==="POST"){if(!me)return fail(res,"سجّل دخولك كلاعب",401);if(game.status!=="running"||me.status!=="playing"||!me.puzzle)return fail(res,"اللعبة ليست نشطة",409);const id=String((await body(req)).threadId),t=me.puzzle.threads.find(x=>x.id===id);if(!t||me.removed.includes(id))return fail(res,"هذا الخيط غير متاح",400);const blocked=t.blockers.some(b=>!me.removed.includes(b));me.attempts++;me.moves++;if(blocked){me.errors++;if(me.errors>=3){me.puzzle=makePuzzle(game.threadCount,game.difficulty);me.removed=[];me.errors=0;me.moves=0;me.attempts=0;me.startedAt=Date.now();broadcast();return reply(res,{ok:true,reset:true,message:"ثلاثة أخطاء! أُعيد لغزك من البداية دون التأثير على بقية اللاعبين",player:view(me)})}broadcast();return reply(res,{ok:true,blocked:true,errors:me.errors,message:"هذا الخيط محجوب بخيط آخر. حاول ترتيب الفك بشكل صحيح.",player:view(me)})}
+ if(p==="/api/player/attempt"&&m==="POST"){if(!me)return fail(res,"سجّل دخولك كلاعب",401);if(game.status!=="running"||me.status!=="playing"||!me.puzzle)return fail(res,"اللعبة ليست نشطة",409);const id=String((await body(req)).threadId),t=me.puzzle.threads.find(x=>x.id===id);if(!t||me.removed.includes(id))return fail(res,"هذا الخيط غير متاح",400);const blocked=t.blockers.some(b=>!me.removed.includes(b));me.attempts++;me.moves++;if(blocked){me.errors++;if(me.errors>=3){me.removed=[];me.errors=0;me.moves=0;me.attempts=0;me.elapsedMs=null;me.finishedAt=null;me.startedAt=Date.now();broadcast();return reply(res,{ok:true,reset:true,message:"ثلاثة أخطاء! أُعيد لغزك من البداية دون التأثير على بقية اللاعبين",player:view(me)})}broadcast();return reply(res,{ok:true,blocked:true,errors:me.errors,message:"هذا الخيط محجوب بخيط آخر. حاول ترتيب الفك بشكل صحيح.",player:view(me)})}
  me.removed.push(id);if(me.removed.length===game.threadCount){me.status="finished";me.elapsedMs=Date.now()-me.startedAt-(me.pausedTotal||0);me.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:me.id,name:me.name,elapsedMs:me.elapsedMs,moves:me.moves,finishedAt:me.finishedAt})}broadcast();return reply(res,{ok:true,completed:me.status==="finished",player:view(me)})}
  if(p==="/api/history"&&m==="GET")return reply(res,{results:game.history});
  return fail(res,"المسار غير موجود",404);
