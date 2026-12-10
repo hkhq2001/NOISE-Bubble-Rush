@@ -10,51 +10,32 @@ async function attempt(id){
  if(!player||player.status!=='playing'||state.status!=='running'||animatingThreads.has(id))return;
  const thread=player.puzzle?.threads?.find(t=>t.id===id);
  if(!thread||player.removed.includes(id))return;
- const blocked=(thread.blockers||[]).some(b=>!player.removed.includes(b));
- if(blocked){try{const j=await api('/api/player/attempt',{method:'POST',body:JSON.stringify({threadId:id})});player=j.player;toast(j.message);showMistake(!!j.reset);renderState()}catch(e){toast(e.message)}return}
  animatingThreads.add(id);
  try{
+  // Ask the server first. A blocked thread never performs the misleading disappear/reappear animation.
+  const j=await api('/api/player/attempt',{method:'POST',body:JSON.stringify({threadId:id})});
+  player=j.player;
+  if(j.blocked){toast(j.message);showMistake(false);renderState();return}
+  if(j.reset){toast(j.message);showMistake(true);renderState();return}
   const group=document.querySelector('#playerBoard [data-thread="'+id+'"]');
   if(group){
-   const circles=group.querySelectorAll('circle');
-   const a=player.puzzle.nodes[thread.a],b=player.puzzle.nodes[thread.b],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-   if(circles.length>=2){
-    const svgNS='http://www.w3.org/2000/svg';
-    const moveBall=(circle,from,to)=>{
-     for(const [attribute,start,end] of [['cx',from.x,to.x],['cy',from.y,to.y]]){
-      const motion=document.createElementNS(svgNS,'animate');
-      motion.setAttribute('attributeName',attribute);
-      motion.setAttribute('from',String(start));
-      motion.setAttribute('to',String(end));
-      motion.setAttribute('dur','620ms');
-      motion.setAttribute('calcMode','spline');
-      motion.setAttribute('keySplines','.2 .75 .25 1');
-      motion.setAttribute('keyTimes','0;1');
-      motion.setAttribute('fill','freeze');
-      circle.appendChild(motion);
-      motion.beginElement();
-     }
-    };
-    moveBall(circles[0],a,{x:mx,y:my});
-    moveBall(circles[1],b,{x:mx,y:my});
-   }
-   const threadLines=group.querySelectorAll('line');
-   threadLines.forEach(line=>line.animate([{opacity:1,strokeWidth:getComputedStyle(line).strokeWidth},{opacity:0,strokeWidth:0}],{duration:620,easing:'ease-in',fill:'forwards'}));
+   const circles=group.querySelectorAll('circle'),a=player.puzzle.nodes[thread.a],b=player.puzzle.nodes[thread.b],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+   const svgNS='http://www.w3.org/2000/svg';
+   const moveBall=(circle,from)=>{for(const [attribute,start,end] of [['cx',from.x,mx],['cy',from.y,my]]){const motion=document.createElementNS(svgNS,'animate');motion.setAttribute('attributeName',attribute);motion.setAttribute('from',String(start));motion.setAttribute('to',String(end));motion.setAttribute('dur','620ms');motion.setAttribute('calcMode','spline');motion.setAttribute('keySplines','.2 .75 .25 1');motion.setAttribute('keyTimes','0;1');motion.setAttribute('fill','freeze');circle.appendChild(motion);motion.beginElement()}};
+   if(circles.length>=2){moveBall(circles[0],a);moveBall(circles[1],b)}
+   group.querySelectorAll('line').forEach(line=>line.animate([{opacity:1},{opacity:0}],{duration:620,easing:'ease-in',fill:'forwards'}));
    await new Promise(resolve=>setTimeout(resolve,640));
   }
-  const j=await api('/api/player/attempt',{method:'POST',body:JSON.stringify({threadId:id})});player=j.player;
-  if(j.blocked){toast(j.message);showMistake(false)}
-  if(j.reset){toast(j.message);showMistake(true)}
   if(j.completed){toast('🏆 اكتمل اللغز! أداء رائع.');celebrate()}
   renderState();
  }catch(e){toast(e.message);renderState()}finally{animatingThreads.delete(id)}
 }
-function boardMarkup(p,interactive=false){if(!p?.puzzle)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';const q=p.puzzle,removed=new Set(p.removed||[]);const defs='<defs><filter id="threadShadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/><feOffset dy="7" dx="2" result="offset"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+q.threads.map((t,i)=>'<linearGradient id="threadGrad'+i+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="24%" stop-color="'+t.color+'"/><stop offset="72%" stop-color="'+t.color+'"/><stop offset="100%" stop-color="#151629"/></linearGradient><radialGradient id="bubbleGrad'+i+'" cx="28%" cy="22%" r="78%"><stop offset="0%" stop-color="#ffffff"/><stop offset="18%" stop-color="'+t.color+'"/><stop offset="76%" stop-color="'+t.color+'"/><stop offset="100%" stop-color="#17152c"/></radialGradient>').join('')+'</defs>';const lines=q.threads.filter(t=>!removed.has(t.id)).map(t=>{const i=Number(t.id.replace('t',''))||0,a=q.nodes[t.a],b=q.nodes[t.b];return '<g '+(interactive?'onclick="attempt(\''+t.id+'\')"':'')+' data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="#090b18" stroke-width="29" stroke-linecap="round" opacity=".65"/><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="url(#threadGrad'+i+')" stroke-width="22" stroke-linecap="round" filter="url(#threadShadow)"/><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/><circle cx="'+a.x+'" cy="'+a.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82"/><circle cx="'+b.x+'" cy="'+b.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82"/></g>'}).join('');return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img">'+defs+lines+'</svg>'}
+function boardMarkup(p,interactive=false){if(!p?.puzzle)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';const q=p.puzzle,removed=new Set(p.removed||[]);const defs='<defs><filter id="threadShadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/><feOffset dy="7" dx="2" result="offset"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+q.threads.map((t,i)=>'<radialGradient id="bubbleGrad'+i+'" cx="28%" cy="22%" r="78%"><stop offset="0%" stop-color="#ffffff"/><stop offset="18%" stop-color="'+t.color+'"/><stop offset="76%" stop-color="'+t.color+'"/><stop offset="100%" stop-color="'+t.color+'"/></radialGradient>').join('')+'</defs>';const lines=q.threads.filter(t=>!removed.has(t.id)).map(t=>{const i=Number(t.id.replace('t',''))||0,a=q.nodes[t.a],b=q.nodes[t.b];return '<g '+(interactive?'onclick="attempt(\''+t.id+'\')"':'')+' data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="#090b18" stroke-width="29" stroke-linecap="round" opacity=".65"/><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+t.color+'" stroke-width="22" stroke-linecap="round" filter="url(#threadShadow)"/><line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/><circle cx="'+a.x+'" cy="'+a.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82"/><circle cx="'+b.x+'" cy="'+b.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82"/></g>'}).join('');return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img">'+defs+lines+'</svg>'}
 function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',waiting:'ينتظر',playing:'يفك الخيوط',finished:'أنهى اللغز'})[s]||s}
 function renderLeaderboard(list,target){const ranked=[...list].sort((a,b)=>{const af=a.status==='finished',bf=b.status==='finished';if(af!==bf)return af?-1:1;const dt=(a.elapsedMs??Number.MAX_SAFE_INTEGER)-(b.elapsedMs??Number.MAX_SAFE_INTEGER);return dt||((a.totalErrors??a.errors??0)-(b.totalErrors??b.errors??0))||a.name.localeCompare(b.name,'ar')});$(target).innerHTML=ranked.map((p,i)=>'<div class="rank-row '+(i===0&&p.status==='finished'?'rank-first':'')+'"><span class="rank-number">'+(i+1)+'</span><b>'+esc(p.name)+'</b><span class="rank-time">'+(p.status==='finished'?fmt(p.elapsedMs):p.status==='playing'?fmt(p.elapsedMs)+' جاري':'—')+'</span><span class="rank-errors">✖ '+(p.totalErrors??p.errors??0)+'</span></div>').join('')||'<p>بانتظار تسجيل اللاعبين.</p>'}
 function renderViewer(list,target,interactive=false){const p=list.find(x=>x.id===selectedId)||list[0];if(!p){$(target).innerHTML='<p>لا يوجد لاعبون.</p>';return}selectedId=p.id;$(target).innerHTML='<div class="viewer-head"><b>'+esc(p.name)+'</b><span>'+status(p.status)+' · الأخطاء '+p.errors+' · المحاولات '+p.attempts+'</span></div><div class="board-wrap">'+boardMarkup(p,interactive)+'</div><div class="viewer-nav"><button class="soft" onclick="selectPlayer(-1)">السابق</button><span>'+(list.findIndex(x=>x.id===p.id)+1)+' / '+list.length+'</span><button class="soft" onclick="selectPlayer(1)">التالي</button></div>'}
 function selectPlayer(dir){const list=state.players||[];if(!list.length)return;let i=list.findIndex(p=>p.id===selectedId);selectedId=list[(i+dir+list.length)%list.length].id;renderState()}
-async function renderState(incoming){try{state=incoming||await api('/api/state');const list=state.players||[];if(player){const mine=list.find(x=>x.id===player.id);if(mine){player=mine;$('playerTitle').textContent='أهلًا '+player.name;$('playerStats').textContent='الحالة: '+status(player.status)+' · الأخطاء: '+player.errors+' / 3 · الخيوط المتبقية: '+(state.threadCount-player.removed.length);$('playerHint').textContent=state.status==='paused'?'الجولة متوقفة مؤقتًا':player.status==='finished'?'أحسنت! أنهيت اللغز.': 'اضغط على أحد الخيوط لإزالته تلقائيًا. إذا اعترضه خيط آخر فلن يتحرك.';$('playerBoard').innerHTML=boardMarkup(player,true)}}
+async function renderState(incoming){try{state=incoming||await api('/api/state');const list=state.players||[];if(player){const mine=list.find(x=>x.id===player.id);if(mine){player=mine;$('playerTitle').textContent='أهلًا '+player.name;$('playerStats').textContent='الحالة: '+status(player.status)+' · الأخطاء: '+player.errors+' / 3 · الخيوط المتبقية: '+(state.threadCount-player.removed.length);$('playerHint').textContent=state.status==='paused'?'الجولة متوقفة مؤقتًا':player.status==='finished'?'أحسنت! أنهيت اللغز.': 'اضغط على أحد الخيوط لإزالته تلقائيًا. إذا اعترضه خيط آخر فلن يتحرك.';if(!animatingThreads.size)$('playerBoard').innerHTML=boardMarkup(player,true)}}
  const lines=list.map(p=>'<div class="playerline" onclick="chooseViewer(\''+p.id+'\')"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · أخطاء '+p.errors+' · محاولات '+p.attempts+'</small></div>').join('')||'<p>لا يوجد لاعبون.</p>';
  const adminLines=list.map(p=>'<div class="playerline admin-playerline"><div onclick="chooseViewer(\''+p.id+'\')"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · أخطاء '+p.errors+' · محاولات '+p.attempts+'</small></div><button class="outline remove-player" onclick="event.stopPropagation();removePlayer(\''+p.id+'\')">حذف</button></div>').join('')||'<p>لا يوجد لاعبون.</p>';
  $('watchPlayers').innerHTML=lines;renderViewer(list,'watchBoard',false);
