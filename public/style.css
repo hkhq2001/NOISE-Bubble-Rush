@@ -105,3 +105,14 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 @keyframes finishFade{0%,75%{opacity:1}100%{opacity:0}}
 .board.puzzle-won{animation:victoryGlow 1.3s ease-in-out 2}
 @keyframes victoryGlow{0%,100%{filter:drop-shadow(0 0 0 #f8d77800)}50%{filter:drop-shadow(0 0 24px #f8d778dd) brightness(1.25)}}
+
+/* Distinct puzzle silhouettes and richer dimensional materials */
+.shape-outline{fill:#ffffff08;stroke:#ffffff55;stroke-width:10;stroke-linejoin:round;stroke-dasharray:3 13;filter:drop-shadow(0 0 12px #a9caff55)}
+.thread-hit line:nth-of-type(1){stroke-width:34;opacity:.9;filter:drop-shadow(0 12px 7px #000d)}
+.thread-hit line:nth-of-type(2){stroke-width:23;filter:drop-shadow(0 7px 5px #000c) drop-shadow(0 0 9px #ffffff55)}
+.thread-hit line:nth-of-type(3){stroke-width:5;stroke-opacity:.9}
+.thread-hit circle{r:15;stroke:#fff;stroke-width:4;filter:drop-shadow(0 7px 6px #000d) drop-shadow(0 0 10px #fff9)}
+.thread-hit ellipse{filter:drop-shadow(0 1px 2px #fff9)}
+.rank-row{transition:transform .35s,box-shadow .35s}.rank-first{animation:rankChampion 1.8s ease-in-out infinite alternate}
+@keyframes rankChampion{to{box-shadow:0 0 28px #f6cf7866,inset 0 1px #fff8;transform:translateY(-2px)}}
+.round-clock{font-size:clamp(24px,6vw,38px);font-weight:800;color:#ffe39a;text-shadow:0 0 18px #f6cf7868;font-variant-numeric:tabular-nums}
