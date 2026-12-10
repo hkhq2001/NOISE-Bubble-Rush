@@ -37,7 +37,7 @@ function makePuzzle(n,difficulty){
   for(let i=0;i<n;i++){const a=difficulty==="hard"?order[i]:order[i*2],b=difficulty==="hard"?order[i+n]:order[i*2+1];pairs.push({a,b,z:rand()})}
   // Make the actual blockers endpoint-on-thread contacts, never line crossings.
   // A higher thread's endpoint is placed directly on a lower thread.
-  const pointBlockTarget=Math.min(Math.floor(n/2),difficulty==="easy"?Math.max(1,Math.floor(n*.18)):difficulty==="medium"?Math.max(2,Math.floor(n*.5)):Math.max(4,Math.floor(n*.95)));
+  const pointBlockTarget=Math.min(Math.floor(n/2),difficulty==="easy"?Math.max(1,Math.floor(n*.15)):difficulty==="medium"?Math.max(2,Math.floor(n*.32)):Math.max(3,Math.floor(n*.5)));
   pairs.sort((a,b)=>a.z-b.z);
   for(let k=0;k<pointBlockTarget;k++){
    const lower=pairs[k],upper=pairs[n-1-k],a=nodes[lower.a],b=nodes[lower.b],t=.38+rand()*.24;
