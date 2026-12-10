@@ -49,9 +49,11 @@ function makePuzzle(n,difficulty){
  let best=null,bestScore=-1;
  for(let attempt=0;attempt<level.tries;attempt++){
   const pts=Array.from({length:n*2},point);
-  const order=pts.map((_,i)=>i);
-  for(let i=order.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
-  const pairs=Array.from({length:n},(_,i)=>({a:pts[order[i*2]],b:pts[order[i*2+1]]}));
+  const order=pts.map((p,i)=>({i,a:Math.atan2(p.y-350,p.x-500)})).sort((a,b)=>a.a-b.a).map(v=>v.i);
+  let pairs;
+  if(difficulty==="easy"){pairs=Array.from({length:n},(_,i)=>({a:pts[order[i*2]],b:pts[order[i*2+1]]}));}
+  else if(difficulty==="hard"){pairs=Array.from({length:n},(_,i)=>({a:pts[order[i]],b:pts[order[i+n]]}));for(let i=pairs.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]]}}
+  else {const shuffled=order.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}pairs=Array.from({length:n},(_,i)=>({a:pts[shuffled[i*2]],b:pts[shuffled[i*2+1]]}));}
   const crossings=Array.from({length:n},()=>Array(n).fill(false));let count=0;
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(intersects(pairs[i].a,pairs[i].b,pairs[j].a,pairs[j].b)){crossings[i][j]=true;count++}
   const possible=n*(n-1)/2,ratio=possible?count/possible:0;
