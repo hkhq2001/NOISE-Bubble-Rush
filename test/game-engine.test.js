@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {makePuzzle,activeBlockerDetails,isThreadBlocked} from "../game-engine.js";
+import {makePuzzle,activeBlockerDetails,isThreadBlocked,evaluateThreadAttempt} from "../game-engine.js";
 
 test("generates exact requested thread counts from 2 through 100",()=>{
   for(let n=2;n<=100;n++){
@@ -44,4 +44,28 @@ test("three-error retry can reuse the same puzzle and restores all blockers",()=
   assert.equal(isThreadBlocked(puzzle,lower,[]),true);
   assert.equal(isThreadBlocked(puzzle,lower,[upperId]),false);
   assert.equal(isThreadBlocked(puzzle,lower,[]),true);
+});
+
+test("a blocked thread is rejected, and the third error resets only the attempt state",()=>{
+  const puzzle=makePuzzle(6);
+  const lower=puzzle.threads.find(thread=>thread.blockedBy.length);
+  const first=evaluateThreadAttempt(puzzle,lower,[],0);
+  const second=evaluateThreadAttempt(puzzle,lower,first.removed,first.errors);
+  const third=evaluateThreadAttempt(puzzle,lower,second.removed,second.errors);
+  assert.equal(first.blocked,true);
+  assert.equal(first.reset,false);
+  assert.equal(second.errors,2);
+  assert.equal(third.reset,true);
+  assert.deepEqual(third.removed,[]);
+  assert.equal(isThreadBlocked(puzzle,lower,third.removed),true);
+});
+
+test("a valid upper-thread move removes only that thread and unlocks its partner",()=>{
+  const puzzle=makePuzzle(6);
+  const lower=puzzle.threads.find(thread=>thread.blockedBy.length);
+  const upper=puzzle.threads.find(thread=>thread.id===lower.blockedBy[0]);
+  const outcome=evaluateThreadAttempt(puzzle,upper,[],0);
+  assert.equal(outcome.blocked,false);
+  assert.deepEqual(outcome.removed,[upper.id]);
+  assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),false);
 });
