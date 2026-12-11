@@ -106,37 +106,51 @@ function segmentsCross(a,b,c,d){
  const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
  return o1*o2 < -1 && o3*o4 < -1;
 }
-function activeBlockers(puzzle,thread,removed){
- // Match Line Tangle's paired-ball rule: a thread can clear only when its
- // inward route is not covered by a thread drawn above it at a crossing.
- // Higher layer values are rendered later (on top) by the client.
- const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
- const EPS=1e-7;
- const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
- function properCross(a,b,c,d){
-  const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
-  return ((o1>EPS&&o2< -EPS)||(o1< -EPS&&o2>EPS))&&
-         ((o3>EPS&&o4< -EPS)||(o3< -EPS&&o4>EPS));
+function segmentIntersection(a,b,c,d){
+ const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y;
+ const den=rx*sy-ry*sx;
+ if(Math.abs(den)<1e-8)return null;
+ const qx=c.x-a.x,qy=c.y-a.y;
+ const t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den,eps=1e-7;
+ if(t< -eps||t>1+eps||u< -eps||u>1+eps)return null;
+ return{x:a.x+t*rx,y:a.y+t*ry,t,u};
+}
+function threadCrossingPoints(puzzle,thread,other){
+ const a=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
+ const b=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
+ const length=path=>path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.y-path[i].y),0);
+ const totalA=length(a),totalB=length(b);
+ if(totalA<1e-6||totalB<1e-6)return[];
+ const points=[];let walkedA=0;
+ for(let i=1;i<a.length;i++){
+  const al=Math.hypot(a[i].x-a[i-1].x,a[i].y-a[i-1].y);let walkedB=0;
+  for(let j=1;j<b.length;j++){
+   const bl=Math.hypot(b[j].x-b[j-1].x,b[j].y-b[j-1].y);
+   const hit=segmentIntersection(a[i-1],a[i],b[j-1],b[j]);
+   if(hit){
+    const pa=(walkedA+hit.t*al)/totalA,pb=(walkedB+hit.u*bl)/totalB;
+    // Ignore only the actual endpoints of a whole thread. A crossing at a
+    // bend (the end of one segment) is still a real obstruction.
+    if(pa>.002&&pa<.998&&pb>.002&&pb<.998&&!points.some(p=>Math.hypot(p.x-hit.x,p.y-hit.y)<4))points.push({x:hit.x,y:hit.y});
+   }
+   walkedB+=bl;
+  }
+  walkedA+=al;
  }
- const selectedLayer=Number(thread.layer)||0;
- const blockers=[];
+ return points;
+}
+function activeBlockerDetails(puzzle,thread,removed){
+ const selectedLayer=Number(thread.layer)||0,blockers=[],points=[];
  for(const other of puzzle.threads){
   if(other.id===thread.id||removed.includes(other.id))continue;
-  const otherLayer=Number(other.layer)||0;
-  // Only a line visually above the selected line can obstruct its route.
-  if(otherLayer<=selectedLayer)continue;
-  const q=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
-  let crossed=false;
-  for(let i=1;i<path.length&&!crossed;i++){
-   for(let j=1;j<q.length;j++){
-    if(properCross(path[i-1],path[i],q[j-1],q[j])){crossed=true;break}
-   }
-  }
-  if(crossed)blockers.push(other.id);
+  // The renderer draws larger layer values later, so only those threads sit on top.
+  if((Number(other.layer)||0)<=selectedLayer)continue;
+  const hits=threadCrossingPoints(puzzle,thread,other);
+  if(hits.length){blockers.push(other.id);for(const p of hits)if(!points.some(x=>Math.hypot(x.x-p.x,x.y-p.y)<4))points.push(p);}
  }
- return blockers;
+ return{blockers,points};
 }
-function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,blockers:activeBlockers(p.puzzle,t,p.removed||[]),removed:(p.removed||[]).includes(t.id)}))}:null,removed:p.removed||[]};}
+function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>{const detail=activeBlockerDetails(p.puzzle,t,p.removed||[]);return{...t,blockers:detail.blockers,blockerPoints:detail.points,removed:(p.removed||[]).includes(t.id)}})}:null,removed:p.removed||[]};}
 function roundElapsed(){if(!game.startedAt)return 0;const now=game.status==="paused"?game.pausedAt:Date.now();return Math.max(0,now-game.startedAt-(game.pausedTotal||0))}
 function closeRoundIfExpired(){if(game.status==="running"&&roundElapsed()>=ROUND_MS){game.status="ended";for(const p of game.players){if(p.status==="playing"){p.status="timedout";p.elapsedMs=ROUND_MS;p.finishedAt=new Date().toISOString();game.history.push({round:game.round,playerId:p.id,name:p.name,elapsedMs:ROUND_MS,moves:p.moves,removedCount:(p.removed||[]).length,completed:false,finishedAt:p.finishedAt})}}broadcast();}}
 function state(admin=false){closeRoundIfExpired();return{status:game.status,threadCount:game.threadCount,difficulty:game.difficulty,round:game.round,roundRemainingMs:Math.max(0,ROUND_MS-roundElapsed()),roundDurationMs:ROUND_MS,players:game.players.map(view),...(admin?{history:game.history,startedAt:game.startedAt,roundId:game.roundId}:{})};}
