@@ -1,12 +1,5 @@
 const COLORS=["#ff3b5f","#22a7ff","#20d6a1","#ffc247","#a879ff","#ff70bd","#8bdc3f","#ff8747","#48e0e8","#d4e34a","#bd76ff","#ff6688"];
 
-function shuffledPairs(count){
-  const pairs=[];
-  for(let i=0;i<count;i++)pairs.push(i);
-  for(let i=pairs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]];}
-  return pairs;
-}
-
 /*
  * Each crossing is authored once as a pair, not inferred from rendered pixels.
  * The lower thread stores the exact upper-thread ID that blocks it and the
@@ -54,4 +47,12 @@ export function activeBlockerDetails(puzzle,thread,removed=[]){
 
 export function isThreadBlocked(puzzle,thread,removed=[]){
   return activeBlockerDetails(puzzle,thread,removed).blockers.length>0;
+}
+
+export function evaluateThreadAttempt(puzzle,thread,removed=[],errors=0){
+  if(isThreadBlocked(puzzle,thread,removed)){
+    const nextErrors=errors+1;
+    return{blocked:true,errors:nextErrors,reset:nextErrors>=3,removed:nextErrors>=3?[]:[...removed]};
+  }
+  return{blocked:false,errors,reset:false,removed:[...removed,thread.id]};
 }
