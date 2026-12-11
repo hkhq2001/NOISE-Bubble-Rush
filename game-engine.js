@@ -18,7 +18,6 @@ export function makePuzzle(n,difficulty="medium"){
     const p2=[{x:cx-dx,y:cy+dy},{x:cx,y:cy},{x:cx+dx,y:cy-dy}];
     const firstId="t"+(pair*2),secondId="t"+(pair*2+1);
     const firstIsUpper=Math.random()<.5;
-    const lowerId=firstIsUpper?secondId:firstId,upperId=firstIsUpper?firstId:secondId;
     const firstLayer=firstIsUpper?pair*2+1:pair*2;
     const secondLayer=firstIsUpper?pair*2:pair*2+1;
     const firstA=nodes.length,firstB=firstA+1;
