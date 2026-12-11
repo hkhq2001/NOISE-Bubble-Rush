@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null;const animatingThreads=new Set();let celebratedFinishKey='';
+const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null;const animatingThreads=new Set();let celebratedFinishKey='',lastBlockedThreadId=null;
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function show(id){['home','player','admin','watch'].forEach(x=>$(x).classList.toggle('hidden',x!==id));if(id==='watch')renderState();if(id==='admin')restoreAdmin()}
 async function api(url,opts={}){const r=await fetch(url,{...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||'حدث خطأ');return j}
@@ -10,13 +10,15 @@ async function attempt(id){
  if(!player||player.status!=='playing'||state.status!=='running'||animatingThreads.has(id))return;
  const thread=player.puzzle?.threads?.find(t=>t.id===id);
  if(!thread||player.removed.includes(id))return;
+ lastBlockedThreadId=null;
  animatingThreads.add(id);
  try{
   // Ask the server first. A blocked thread never performs the misleading disappear/reappear animation.
   const j=await api('/api/player/attempt',{method:'POST',body:JSON.stringify({threadId:id})});
   player=j.player;
-  if(j.blocked){toast(j.message);showMistake(false);renderState();return}
-  if(j.reset){toast(j.message);showMistake(true);renderState();return}
+  if(j.blocked){lastBlockedThreadId=id;toast(j.message);showMistake(false);renderState();return}
+  if(j.reset){lastBlockedThreadId=null;toast(j.message);showMistake(true);renderState();return}
+  lastBlockedThreadId=null;
   const group=document.querySelector('#playerBoard [data-thread="'+id+'"]');
   if(group){
    const circles=group.querySelectorAll('circle'),a=player.puzzle.nodes[thread.a],b=player.puzzle.nodes[thread.b],pts=thread.points||[a,b];let total=0;for(let i=1;i<pts.length;i++)total+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);let walked=0,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;for(let i=1;i<pts.length;i++){const seg=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);if(walked+seg>=total/2){const t=seg?(total/2-walked)/seg:0;mx=pts[i-1].x+(pts[i].x-pts[i-1].x)*t;my=pts[i-1].y+(pts[i].y-pts[i-1].y)*t;break}walked+=seg}
@@ -39,7 +41,7 @@ function boardMarkup(p,interactive=false){
   return '<g '+(interactive?'onclick="attempt(\''+t.id+'\')"':'')+' data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><path d="'+d+'" fill="none" stroke="#090b18" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/><path d="'+d+'" fill="none" stroke="'+t.color+'" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#threadShadow)"/><path d="'+d+'" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+a.x+'" cy="'+a.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82"/><circle cx="'+b.x+'" cy="'+b.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82"/></g>';
  }).join('');
  // Markers are rendered after every thread so even a top thread cannot hide a blocker dot.
- const marks=q.threads.filter(t=>!removed.has(t.id)).flatMap(t=>(t.blockerPoints||[]).map(p=>'<g class="blocker-marker" pointer-events="none"><circle cx="'+p.x+'" cy="'+p.y+'" r="13" fill="#fff0f2" stroke="#ff5364" stroke-width="5"/><circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#ff5364"/></g>')).join('');
+ const marks=interactive?q.threads.filter(t=>t.id===lastBlockedThreadId&&!removed.has(t.id)).flatMap(t=>(t.blockerPoints||[]).slice(0,1).map(p=>'<g class="blocker-marker" pointer-events="none"><circle cx="'+p.x+'" cy="'+p.y+'" r="9" fill="#fff0f2" stroke="#ff5364" stroke-width="3"/><circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="#ff5364"/></g>')).join(''):' ';
  return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img">'+defs+lines+marks+'</svg>';
 }
 function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',ended:'انتهى الوقت',timedout:'انتهى الوقت',waiting:'ينتظر',playing:'يفك الخيوط',finished:'أنهى اللغز'})[s]||s}
