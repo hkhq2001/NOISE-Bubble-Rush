@@ -70,14 +70,17 @@ test("three-error retry resets only that player's removed threads",()=>{
   assert.deepEqual(third.removed,[]);
 });
 
-test("a valid top-thread move removes only that strand and updates blocker state",()=>{
-  const puzzle=makePuzzle(12);
-  const lower=puzzle.threads.find(t=>t.blockedBy.length);
-  const upper=puzzle.threads.find(t=>t.id===lower.blockedBy[0]);
-  const outcome=evaluateThreadAttempt(puzzle,upper,[],0);
+test("a truly free top strand can be removed without unlocking strands with other blockers",()=>{
+  const puzzle=makePuzzle(30);
+  const top=puzzle.threads.find(t=>t.blockedBy.length===0);
+  assert.ok(top,"the tangle must have at least one currently free strand");
+  const outcome=evaluateThreadAttempt(puzzle,top,[],0);
   assert.equal(outcome.blocked,false);
-  assert.deepEqual(outcome.removed,[upper.id]);
-  assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),lower.blockedBy.some(id=>id!==upper.id));
+  assert.deepEqual(outcome.removed,[top.id]);
+  for(const dependent of puzzle.threads.filter(t=>t.blockedBy.includes(top.id))){
+    const stillBlocked=dependent.blockedBy.some(id=>id!==top.id);
+    assert.equal(isThreadBlocked(puzzle,dependent,outcome.removed),stillBlocked);
+  }
 });
 
 test("new boards distribute endpoints across the whole play area",()=>{
