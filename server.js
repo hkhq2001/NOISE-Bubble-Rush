@@ -99,6 +99,22 @@ function makePuzzle(n,difficulty){
  function lineCross(a,b,c,d){const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return o(a,b,c)*o(a,b,d)<-1&&o(c,d,a)*o(c,d,b)<-1}
  function pathsCross(p,q){for(let i=1;i<p.length;i++)for(let j=1;j<q.length;j++)if(lineCross(p[i-1],p[i],q[j-1],q[j]))return true;return false}
  let crossings=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(pathsCross(threads[i].points,threads[j].points))crossings++;
+ // Never publish a puzzle with no real over/under crossing: some smooth templates
+ // (for example a cloud or a star) can otherwise produce a board with no blockers.
+ const puzzleProbe={nodes,threads};
+ const hasPlayableBlocker=()=>threads.some(t=>activeBlockerDetails(puzzleProbe,t,[]).blockers.length>0);
+ if(n>=2&&!hasPlayableBlocker()){
+  const a=threads[0],b=threads[1];
+  const ends=[
+   {x:175,y:185},{x:825,y:515},
+   {x:175,y:515},{x:825,y:185}
+  ];
+  a.points=[ends[0],{x:500,y:350},ends[1]];
+  b.points=[ends[2],{x:500,y:350},ends[3]];
+  nodes[a.a]=ends[0];nodes[a.b]=ends[1];
+  nodes[b.a]=ends[2];nodes[b.b]=ends[3];
+  crossings=1;
+ }
  return{width:1000,height:700,shape,outline:[],nodes,threads,crossings};
 }
 function segmentsCross(a,b,c,d){
