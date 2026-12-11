@@ -79,3 +79,12 @@ test("a valid top-thread move removes only that strand and updates blocker state
   assert.deepEqual(outcome.removed,[upper.id]);
   assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),lower.blockedBy.some(id=>id!==upper.id));
 });
+
+test("new boards distribute endpoints across the whole play area",()=>{
+  const puzzle=makePuzzle(40);
+  const starts=puzzle.threads.map(t=>puzzle.nodes[t.a]);
+  const xs=starts.map(p=>p.x),ys=starts.map(p=>p.y);
+  assert.ok(Math.max(...xs)-Math.min(...xs)>700);
+  assert.ok(Math.max(...ys)-Math.min(...ys)>450);
+  assert.ok(puzzle.threads.every(t=>t.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))));
+});
