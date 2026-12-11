@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "description": "NOISE Bubble Rush multiplayer game on Render",
-  "scripts": {"start":"node server.js","test":"node --test"},
-  "dependencies": {"ws":"^8.18.0"}
+  "scripts": {
+    "start": "node --test && node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
 }
