@@ -107,28 +107,38 @@ function segmentsCross(a,b,c,d){
  return o1*o2 < -1 && o3*o4 < -1;
 }
 function activeBlockers(puzzle,thread,removed){
- // A clicked thread is blocked only when an endpoint (colored point) belonging
- // to ANOTHER remaining thread lies on the interior of this clicked thread.
- // The clicked thread's own endpoints resting on another line do NOT block it.
+ // A remaining thread is blocked only by an endpoint of a DIFFERENT remaining
+ // thread that actually sits on the interior of this thread's centerline.
+ // Crossings between two line bodies do not block a thread by themselves.
  const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
- const tolerance=14;
- function endpointLiesOnInterior(point,points){
-  for(let i=1;i<points.length;i++){
-   const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
-   if(!len2)continue;
-   const rawT=((point.x-a.x)*dx+(point.y-a.y)*dy)/len2;
-   // A shared segment endpoint/junction is not a point lying on the middle of a thread.
-   if(rawT<=0.04||rawT>=0.96)continue;
-   const x=a.x+rawT*dx,y=a.y+rawT*dy;
-   if(Math.hypot(point.x-x,point.y-y)<=tolerance)return true;
+ const ENDPOINT_CLEARANCE=18;
+ const POINT_ON_LINE_TOLERANCE=5;
+ const segments=[];
+ let totalLength=0;
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  if(len<0.001)continue;
+  segments.push({a,b,dx,dy,len,start:totalLength});
+  totalLength+=len;
+ }
+ if(totalLength<=ENDPOINT_CLEARANCE*2)return [];
+ function liesOnInterior(point){
+  for(const seg of segments){
+   const t=Math.max(0,Math.min(1,((point.x-seg.a.x)*seg.dx+(point.y-seg.a.y)*seg.dy)/(seg.len*seg.len)));
+   const x=seg.a.x+t*seg.dx,y=seg.a.y+t*seg.dy;
+   if(Math.hypot(point.x-x,point.y-y)>POINT_ON_LINE_TOLERANCE)continue;
+   const along=seg.start+t*seg.len;
+   // Ignore the two terminal bubbles and their immediate junction area. Test
+   // distance along the whole polyline, not a percentage of each tiny segment.
+   if(along>ENDPOINT_CLEARANCE&&along<totalLength-ENDPOINT_CLEARANCE)return true;
   }
   return false;
  }
  return puzzle.threads
   .filter(other=>other.id!==thread.id&&!removed.includes(other.id))
   .filter(other=>{
-   const otherPoints=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
-   return [otherPoints[0],otherPoints[otherPoints.length-1]].some(point=>endpointLiesOnInterior(point,path));
+   const points=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
+   return points.length>1&&(liesOnInterior(points[0])||liesOnInterior(points[points.length-1]));
   })
   .map(other=>other.id);
 }
