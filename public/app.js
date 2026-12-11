@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null;const animatingThreads=new Set();
+const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null;const animatingThreads=new Set();let celebratedFinishKey='';
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function show(id){['home','player','admin','watch'].forEach(x=>$(x).classList.toggle('hidden',x!==id));if(id==='watch')renderState();if(id==='admin')restoreAdmin()}
 async function api(url,opts={}){const r=await fetch(url,{...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||'حدث خطأ');return j}
@@ -26,7 +26,7 @@ async function attempt(id){
    group.querySelectorAll('path').forEach(line=>line.animate([{opacity:1},{opacity:0}],{duration:620,easing:'ease-in',fill:'forwards'}));
    await new Promise(resolve=>setTimeout(resolve,640));
   }
-  if(j.completed){toast('🏆 اكتمل اللغز! أداء رائع.');celebrate()}
+  if(j.completed){toast('🏆 اكتمل اللغز! '+fmt(player.elapsedMs))}
   renderState();
  }catch(e){toast(e.message);renderState()}finally{animatingThreads.delete(id)}
 }
@@ -35,7 +35,7 @@ function status(s){return({lobby:'غرفة الانتظار',running:'الجول
 function renderLeaderboard(list,target){const ranked=[...list].sort((a,b)=>{const af=a.status==='finished',bf=b.status==='finished';if(af!==bf)return af?-1:1;if(af&&bf)return (a.elapsedMs-b.elapsedMs)||((a.totalErrors??0)-(b.totalErrors??0));const ap=(a.removed||[]).length,bp=(b.removed||[]).length;return bp-ap||((a.totalErrors??a.errors??0)-(b.totalErrors??b.errors??0))||a.name.localeCompare(b.name,'ar')});$(target).innerHTML=ranked.map((p,i)=>'<div class="rank-row '+(i===0&&p.status==='finished'?'rank-first':'')+'"><span class="rank-number">'+(i+1)+'</span><b>'+esc(p.name)+'</b><span class="rank-time">'+(p.status==='finished'?'أنهى · '+fmt(p.elapsedMs):fmt(p.elapsedMs)+' · '+(p.removed||[]).length+' خيط')+'</span><span class="rank-errors">✖ '+(p.totalErrors??p.errors??0)+'</span></div>').join('')||'<p>بانتظار تسجيل اللاعبين.</p>'}
 function renderViewer(list,target,interactive=false){const p=list.find(x=>x.id===selectedId)||list[0];if(!p){$(target).innerHTML='<p>لا يوجد لاعبون.</p>';return}selectedId=p.id;$(target).innerHTML='<div class="viewer-head"><b>'+esc(p.name)+'</b><span>'+status(p.status)+' · الأخطاء '+p.errors+' · المحاولات '+p.attempts+'</span></div><div class="board-wrap">'+boardMarkup(p,interactive)+'</div><div class="viewer-nav"><button class="soft" onclick="selectPlayer(-1)">السابق</button><span>'+(list.findIndex(x=>x.id===p.id)+1)+' / '+list.length+'</span><button class="soft" onclick="selectPlayer(1)">التالي</button></div>'}
 function selectPlayer(dir){const list=state.players||[];if(!list.length)return;let i=list.findIndex(p=>p.id===selectedId);selectedId=list[(i+dir+list.length)%list.length].id;renderState()}
-async function renderState(incoming){try{state=incoming||await api('/api/state');const list=state.players||[];if(player){const mine=list.find(x=>x.id===player.id);if(mine){player=mine;$('playerTitle').textContent='أهلًا '+player.name;$('playerStats').textContent='الحالة: '+status(player.status)+' · الأخطاء: '+player.errors+' / 3 · الخيوط المتبقية: '+(state.threadCount-player.removed.length)+' · الوقت المتبقي: '+fmt(state.roundRemainingMs);$('playerHint').textContent=state.status==='paused'?'الجولة متوقفة مؤقتًا':player.status==='finished'?'أحسنت! أنهيت اللغز.': 'اضغط على أحد الخيوط لإزالته تلقائيًا. إذا اعترضه خيط آخر فلن يتحرك.';if(!animatingThreads.size)$('playerBoard').innerHTML=boardMarkup(player,true)}}
+async function renderState(incoming){try{state=incoming||await api('/api/state');const list=state.players||[];if(player){const mine=list.find(x=>x.id===player.id);if(mine){player=mine;if(player.status==='finished'){const finishKey=player.id+':'+(player.finishedAt||player.elapsedMs);if(celebratedFinishKey!==finishKey){celebratedFinishKey=finishKey;toast('🏆 أنهيت اللغز في '+fmt(player.elapsedMs));celebrate(player.elapsedMs)}}$('playerTitle').textContent='أهلًا '+player.name;$('playerStats').textContent='الحالة: '+status(player.status)+' · الأخطاء: '+player.errors+' / 3 · الخيوط المتبقية: '+(state.threadCount-player.removed.length)+' · الوقت المتبقي: '+fmt(state.roundRemainingMs);$('playerHint').textContent=state.status==='paused'?'الجولة متوقفة مؤقتًا':player.status==='finished'?'أحسنت! أنهيت اللغز.': 'اضغط على أحد الخيوط لإزالته تلقائيًا. إذا اعترضه خيط آخر فلن يتحرك.';if(!animatingThreads.size)$('playerBoard').innerHTML=boardMarkup(player,true)}}
  const lines=list.map(p=>'<div class="playerline" onclick="chooseViewer(\''+p.id+'\')"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · أخطاء '+p.errors+' · محاولات '+p.attempts+'</small></div>').join('')||'<p>لا يوجد لاعبون.</p>';
  const adminLines=list.map(p=>'<div class="playerline admin-playerline"><div onclick="chooseViewer(\''+p.id+'\')"><b>'+esc(p.name)+'</b><small>'+status(p.status)+' · أخطاء '+p.errors+' · محاولات '+p.attempts+'</small></div><button class="outline remove-player" onclick="event.stopPropagation();removePlayer(\''+p.id+'\')">حذف</button></div>').join('')||'<p>لا يوجد لاعبون.</p>';
  $('watchPlayers').innerHTML=lines;renderViewer(list,'watchBoard',false);
@@ -51,11 +51,11 @@ function connectLive(force=false){if(liveSocket&&liveSocket.readyState<=1){if(!f
 async function restorePlayer(){try{const j=await api('/api/me');if(j.role==='player'&&j.player){player=j.player;$('playerEntry').classList.add('hidden');$('playerGame').classList.remove('hidden');show('player');connectLive(true);renderState()}}catch(e){}}
 setInterval(()=>{if(!$('watch').classList.contains('hidden')||!$('admin').classList.contains('hidden')||player)renderState()},5000);restorePlayer();
 
-function celebrate(){
+function celebrate(elapsedMs=0){
  const layer=document.createElement('div');layer.className='celebration';layer.setAttribute('aria-hidden','true');
  const colors=['#ffcf5a','#ff70bd','#62d8ff','#7ee7ad','#b69aff','#ffffff'];
  for(let i=0;i<72;i++){const bit=document.createElement('i');bit.style.left='50%';bit.style.top='48%';bit.style.background=colors[i%colors.length];bit.style.setProperty('--angle',(Math.PI*2*i/72)+'rad');bit.style.setProperty('--distance',(110+Math.random()*260)+'px');bit.style.setProperty('--spin',(Math.random()*540-270)+'deg');bit.style.animationDelay=(Math.random()*.18)+'s';layer.appendChild(bit)}
- const title=document.createElement('div');title.className='finish-banner';title.innerHTML='<span>✦</span><strong>تم فكّ التشابك!</strong><small>NOISE · BUBBLE RUSH</small>';layer.appendChild(title);
+ const title=document.createElement('div');title.className='finish-banner';title.innerHTML='<span>✦</span><strong>تم فكّ التشابك!</strong><small>زمنك: '+fmt(elapsedMs)+' · NOISE BUBBLE RUSH</small>';layer.appendChild(title);
  document.body.appendChild(layer);setTimeout(()=>layer.remove(),3600);
  const board=$('playerBoard');board.classList.remove('puzzle-won');void board.offsetWidth;board.classList.add('puzzle-won');
 }
