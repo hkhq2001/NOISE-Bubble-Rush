@@ -51,8 +51,8 @@ function forcedCrossingRoutes(){
   const route=(dx,dy,bend)=>{
     const radius=boundary(dx,dy),a={x:cx-dx*radius,y:cy-dy*radius},b={x:cx+dx*radius,y:cy+dy*radius};
     const normal={x:-dy,y:dx};
-    return Array.from({length:19},(_,i)=>{
-      const t=i/18,wave=Math.sin(2*Math.PI*t)*bend;
+    return Array.from({length:20},(_,i)=>{
+      const t=i/19,wave=Math.sin(2*Math.PI*t)*bend;
       return{x:lerp(a.x,b.x,t)+normal.x*wave,y:lerp(a.y,b.y,t)+normal.y*wave};
     });
   };
