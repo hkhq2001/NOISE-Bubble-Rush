@@ -32,6 +32,22 @@ async function attempt(id){
   renderState();
  }catch(e){toast(e.message);renderState()}finally{animatingThreads.delete(id)}
 }
+function pickThread(event){
+ if(!player?.puzzle||player.status!=='playing'||state.status!=='running')return;
+ const svg=event.currentTarget,rect=svg.getBoundingClientRect();
+ const x=(event.clientX-rect.left)/rect.width*1000,y=(event.clientY-rect.top)/rect.height*700;
+ const removed=new Set(player.removed||[]);
+ const pointDistance=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)};
+ let best=null,bestDistance=Infinity;
+ for(const thread of player.puzzle.threads){
+  if(removed.has(thread.id)||animatingThreads.has(thread.id))continue;
+  const pts=thread.points||[player.puzzle.nodes[thread.a],player.puzzle.nodes[thread.b]];
+  let d=Infinity;for(let i=1;i<pts.length;i++)d=Math.min(d,pointDistance({x,y},pts[i-1],pts[i]));
+  if(d<bestDistance-1||(Math.abs(d-bestDistance)<=1&&(!best||thread.layer>best.layer))){best=thread;bestDistance=d}
+ }
+ // Select the nearest visible centerline, not whichever thick SVG stroke happens to be painted last.
+ if(best&&bestDistance<=34)attempt(best.id);
+}
 function boardMarkup(p,interactive=false){
  if(!p?.puzzle)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';
  const q=p.puzzle,removed=new Set(p.removed||[]);
@@ -42,7 +58,7 @@ function boardMarkup(p,interactive=false){
  }).join('');
  // Markers are rendered after every thread so even a top thread cannot hide a blocker dot.
  const marks=interactive?q.threads.filter(t=>t.id===lastBlockedThreadId&&!removed.has(t.id)).flatMap(t=>(t.blockerPoints||[]).slice(0,1).map(p=>'<g class="blocker-marker" pointer-events="none"><circle cx="'+p.x+'" cy="'+p.y+'" r="9" fill="#fff0f2" stroke="#ff5364" stroke-width="3"/><circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="#ff5364"/></g>')).join(''):' ';
- return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img">'+defs+lines+marks+'</svg>';
+ return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img" '+(interactive?'onclick="pickThread(event)"':'')+'>'+defs+lines+marks+'</svg>';
 }
 function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',ended:'انتهى الوقت',timedout:'انتهى الوقت',waiting:'ينتظر',playing:'يفك الخيوط',finished:'أنهى اللغز'})[s]||s}
 function renderLeaderboard(list,target){const ranked=[...list].sort((a,b)=>{const af=a.status==='finished',bf=b.status==='finished';if(af!==bf)return af?-1:1;if(af&&bf)return (a.elapsedMs-b.elapsedMs)||((a.totalErrors??0)-(b.totalErrors??0));const ap=(a.removed||[]).length,bp=(b.removed||[]).length;return bp-ap||((a.totalErrors??a.errors??0)-(b.totalErrors??b.errors??0))||a.name.localeCompare(b.name,'ar')});$(target).innerHTML=ranked.map((p,i)=>'<div class="rank-row '+(i===0&&p.status==='finished'?'rank-first':'')+'"><span class="rank-number">'+(i+1)+'</span><b>'+esc(p.name)+'</b><span class="rank-time">'+(p.status==='finished'?'أنهى · '+fmt(p.elapsedMs):fmt(p.elapsedMs)+' · '+(p.removed||[]).length+' خيط')+'</span><span class="rank-errors">✖ '+(p.totalErrors??p.errors??0)+'</span></div>').join('')||'<p>بانتظار تسجيل اللاعبين.</p>'}
