@@ -75,3 +75,19 @@ test("a valid upper-thread move removes only that thread and unlocks its partner
   assert.deepEqual(outcome.removed,[upper.id]);
   assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),false);
 });
+
+test("generated threads use varied curved paths rather than repeated straight X shapes",()=>{
+  const puzzle=makePuzzle(30);
+  const signatures=new Set();
+  for(const thread of puzzle.threads){
+    assert.ok(thread.points.length>=9);
+    const [start,...rest]=thread.points;
+    const end=rest[rest.length-1];
+    const dx=end.x-start.x,dy=end.y-start.y;
+    const length=Math.hypot(dx,dy);
+    const maxDeviation=Math.max(...thread.points.map(p=>Math.abs(dx*(p.y-start.y)-dy*(p.x-start.x))/length));
+    assert.ok(maxDeviation>0.5,"thread should have a visible bend");
+    signatures.add(thread.points.map(p=>Math.round(p.x/10)+","+Math.round(p.y/10)).join(";"));
+  }
+  assert.ok(signatures.size>=25,"most generated paths should have distinct geometry");
+});
