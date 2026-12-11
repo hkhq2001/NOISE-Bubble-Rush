@@ -23,7 +23,10 @@ test("every generated crossing has one visible upper thread and one blocked lowe
       assert.deepEqual(activeBlockerDetails(puzzle,lower,[]).blockers,[upper.id]);
       assert.equal(isThreadBlocked(puzzle,lower,[]),true);
       assert.equal(isThreadBlocked(puzzle,upper,[]),false);
-      assert.deepEqual(lower.blockerPoints.map(point=>[point.x,point.y]),[upper.blockerPoints.length?upper.blockerPoints[0].with===lower.id?[upper.blockerPoints[0].x,upper.blockerPoints[0].y]:[lower.blockerPoints[0].x,lower.blockerPoints[0].y]:[lower.blockerPoints[0].x,lower.blockerPoints[0].y]]);
+      assert.equal(lower.blockerPoints.length,1);
+      const marker=lower.blockerPoints[0];
+      assert.ok(lower.points.some(point=>point.x===marker.x&&point.y===marker.y));
+      assert.ok(upper.points.some(point=>point.x===marker.x&&point.y===marker.y));
     }
     assert.equal(puzzle.threads.filter(thread=>thread.blockedBy.length>0).length,Math.floor(n/2));
   }
