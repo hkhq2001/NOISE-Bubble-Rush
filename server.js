@@ -107,10 +107,26 @@ function segmentsCross(a,b,c,d){
  return o1*o2 < -1 && o3*o4 < -1;
 }
 function activeBlockers(puzzle,thread,removed){
- const a=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
- const hits=(p,q)=>{const orient=(u,v,w)=>(v.x-u.x)*(w.y-u.y)-(v.y-u.y)*(w.x-u.x);return orient(p[0],p[1],q[0])*orient(p[0],p[1],q[1]) < -1 && orient(q[0],q[1],p[0])*orient(q[0],q[1],p[1]) < -1};
- return puzzle.threads.filter(other=>other.id!==thread.id&&!removed.includes(other.id)&&other.layer>thread.layer)
- .filter(other=>{const b=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++)if(hits([a[i-1],a[i]],[b[j-1],b[j]]) )return true;return false}).map(other=>other.id);
+ // A thread is blocked only when an exposed endpoint (colored point) of
+ // another still-present thread rests on its path. No arbitrary layer/order.
+ const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
+ const tolerance=18;
+ function pointOnPath(point,points){
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+   const t=len2?Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/len2)):0;
+   const x=a.x+t*dx,y=a.y+t*dy;
+   if(Math.hypot(point.x-x,point.y-y)<=tolerance)return true;
+  }
+  return false;
+ }
+ return puzzle.threads
+  .filter(other=>other.id!==thread.id&&!removed.includes(other.id))
+  .filter(other=>{
+   const points=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
+   return [points[0],points[points.length-1]].some(point=>pointOnPath(point,path));
+  })
+  .map(other=>other.id);
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,blockers:activeBlockers(p.puzzle,t,p.removed||[]),removed:(p.removed||[]).includes(t.id)}))}:null,removed:p.removed||[]};}
 function roundElapsed(){if(!game.startedAt)return 0;const now=game.status==="paused"?game.pausedAt:Date.now();return Math.max(0,now-game.startedAt-(game.pausedTotal||0))}
