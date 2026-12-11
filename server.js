@@ -107,40 +107,34 @@ function segmentsCross(a,b,c,d){
  return o1*o2 < -1 && o3*o4 < -1;
 }
 function activeBlockers(puzzle,thread,removed){
- // A remaining thread is blocked only by an endpoint of a DIFFERENT remaining
- // thread that actually sits on the interior of this thread's centerline.
- // Crossings between two line bodies do not block a thread by themselves.
+ // Match Line Tangle's paired-ball rule: a thread can clear only when its
+ // inward route is not covered by a thread drawn above it at a crossing.
+ // Higher layer values are rendered later (on top) by the client.
  const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
- const ENDPOINT_CLEARANCE=18;
- const POINT_ON_LINE_TOLERANCE=1.25;
- const segments=[];
- let totalLength=0;
- for(let i=1;i<path.length;i++){
-  const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
-  if(len<0.001)continue;
-  segments.push({a,b,dx,dy,len,start:totalLength});
-  totalLength+=len;
+ const EPS=1e-7;
+ const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ function properCross(a,b,c,d){
+  const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
+  return ((o1>EPS&&o2< -EPS)||(o1< -EPS&&o2>EPS))&&
+         ((o3>EPS&&o4< -EPS)||(o3< -EPS&&o4>EPS));
  }
- if(totalLength<=ENDPOINT_CLEARANCE*2)return [];
- function liesOnInterior(point){
-  for(const seg of segments){
-   const t=Math.max(0,Math.min(1,((point.x-seg.a.x)*seg.dx+(point.y-seg.a.y)*seg.dy)/(seg.len*seg.len)));
-   const x=seg.a.x+t*seg.dx,y=seg.a.y+t*seg.dy;
-   if(Math.hypot(point.x-x,point.y-y)>POINT_ON_LINE_TOLERANCE)continue;
-   const along=seg.start+t*seg.len;
-   // Ignore the two terminal bubbles and their immediate junction area. Test
-   // distance along the whole polyline, not a percentage of each tiny segment.
-   if(along>ENDPOINT_CLEARANCE&&along<totalLength-ENDPOINT_CLEARANCE)return true;
+ const selectedLayer=Number(thread.layer)||0;
+ const blockers=[];
+ for(const other of puzzle.threads){
+  if(other.id===thread.id||removed.includes(other.id))continue;
+  const otherLayer=Number(other.layer)||0;
+  // Only a line visually above the selected line can obstruct its route.
+  if(otherLayer<=selectedLayer)continue;
+  const q=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
+  let crossed=false;
+  for(let i=1;i<path.length&&!crossed;i++){
+   for(let j=1;j<q.length;j++){
+    if(properCross(path[i-1],path[i],q[j-1],q[j])){crossed=true;break}
+   }
   }
-  return false;
+  if(crossed)blockers.push(other.id);
  }
- return puzzle.threads
-  .filter(other=>other.id!==thread.id&&!removed.includes(other.id))
-  .filter(other=>{
-   const points=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
-   return points.length>1&&(liesOnInterior(points[0])||liesOnInterior(points[points.length-1]));
-  })
-  .map(other=>other.id);
+ return blockers;
 }
 function view(p){let elapsedMs=p.elapsedMs;if(p.status==="playing"&&game.status==="running"&&p.startedAt)elapsedMs=Math.max(0,Date.now()-p.startedAt-(p.pausedTotal||0));else if(p.status==="playing"&&game.status==="paused"&&p.startedAt)elapsedMs=Math.max(0,game.pausedAt-p.startedAt-(p.pausedTotal||0));return{id:p.id,name:p.name,status:p.status,elapsedMs,moves:p.moves||0,errors:p.errors||0,totalErrors:p.totalErrors||0,attempts:p.attempts||0,finishedAt:p.finishedAt,puzzle:p.puzzle?{...p.puzzle,threads:p.puzzle.threads.map(t=>({...t,blockers:activeBlockers(p.puzzle,t,p.removed||[]),removed:(p.removed||[]).includes(t.id)}))}:null,removed:p.removed||[]};}
 function roundElapsed(){if(!game.startedAt)return 0;const now=game.status==="paused"?game.pausedAt:Date.now();return Math.max(0,now-game.startedAt-(game.pausedTotal||0))}
