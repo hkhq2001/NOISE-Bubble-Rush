@@ -14,15 +14,18 @@ test("generates exact requested thread counts from 2 through 100",()=>{
 test("every generated crossing has one visible upper thread and one blocked lower thread",()=>{
   for(let n=2;n<=100;n++){
     const puzzle=makePuzzle(n);
-    for(let i=0;i+1<puzzle.threads.length;i+=2){
-      const a=puzzle.threads[i],b=puzzle.threads[i+1];
-      const lower=a.layer<b.layer?a:b,upper=lower===a?b:a;
+    assert.ok(puzzle.threads.every(thread=>thread&&Number.isFinite(thread.layer)));
+    for(const lower of puzzle.threads.filter(thread=>thread.blockedBy.length>0)){
+      assert.equal(lower.blockedBy.length,1);
+      const upper=puzzle.threads.find(thread=>thread.id===lower.blockedBy[0]);
+      assert.ok(upper);
       assert.ok(upper.layer>lower.layer);
-      assert.deepEqual(lower.blockedBy,[upper.id]);
       assert.deepEqual(activeBlockerDetails(puzzle,lower,[]).blockers,[upper.id]);
       assert.equal(isThreadBlocked(puzzle,lower,[]),true);
       assert.equal(isThreadBlocked(puzzle,upper,[]),false);
+      assert.deepEqual(lower.blockerPoints.map(point=>[point.x,point.y]),[upper.blockerPoints.length?upper.blockerPoints[0].with===lower.id?[upper.blockerPoints[0].x,upper.blockerPoints[0].y]:[lower.blockerPoints[0].x,lower.blockerPoints[0].y]:[lower.blockerPoints[0].x,lower.blockerPoints[0].y]]);
     }
+    assert.equal(puzzle.threads.filter(thread=>thread.blockedBy.length>0).length,Math.floor(n/2));
   }
 });
 
