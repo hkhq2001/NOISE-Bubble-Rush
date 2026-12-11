@@ -1,6 +1,6 @@
 const COLORS=["#ff3b5f","#22a7ff","#20d6a1","#ffc247","#a879ff","#ff70bd","#8bdc3f","#ff8747","#48e0e8","#d4e34a","#bd76ff","#ff6688"];
 
-const rand=(min,max)=>min+Math.random()*(max-min);
+const rand=(min,max)=>min+Math.random()*(max-min);\nconst randBend=radius=>(Math.random()<.5?-1:1)*rand(radius*.18,radius*.38);
 const point=(cx,cy,r,a)=>({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r});
 const quad=(a,c,b,t)=>({x:(1-t)*(1-t)*a.x+2*(1-t)*t*c.x+t*t*b.x,y:(1-t)*(1-t)*a.y+2*(1-t)*t*c.y+t*t*b.y});
 
@@ -34,7 +34,7 @@ export function makePuzzle(n,difficulty="medium"){
     const radius=Math.min(cellW,cellH)*rand(.27,.36);
     const angle=rand(0,Math.PI*2);
     const crossingAngle=angle+rand(Math.PI*.34,Math.PI*.66);
-    const bendA=rand(-radius*.38,radius*.38),bendB=rand(-radius*.38,radius*.38);
+    const bendA=randBend(radius),bendB=randBend(radius);
     const p1=curvedThread(cx,cy,radius*rand(.9,1.08),angle,bendA);
     const p2=curvedThread(cx,cy,radius*rand(.9,1.08),crossingAngle,bendB);
     const firstId="t"+(pair*2),secondId="t"+(pair*2+1);
@@ -51,7 +51,7 @@ export function makePuzzle(n,difficulty="medium"){
   if(n%2){
     const pair=pairCount,col=pair%columns,row=Math.floor(pair/columns),x=col*cellW,y=row*cellH;
     const cx=x+cellW/2,cy=y+cellH/2,angle=rand(0,Math.PI*2),radius=Math.min(cellW,cellH)*rand(.25,.34);
-    const bend=rand(-radius*.4,radius*.4),points=curvedThread(cx,cy,radius,angle,bend),a=nodes.length,b=a+1;
+    const bend=randBend(radius),points=curvedThread(cx,cy,radius,angle,bend),a=nodes.length,b=a+1;
     nodes.push(points[0],points[points.length-1]);
     threads.push({id:"t"+(n-1),a,b,points,color:COLORS[(n-1)%COLORS.length],layer:n,blockedBy:[],blockerPoints:[]});
   }
