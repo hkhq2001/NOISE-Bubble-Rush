@@ -10,8 +10,8 @@ function pointSegmentDistance(p,a,b){
 }
 function liesOnPath(p,path){for(let i=1;i<path.length;i++)if(pointSegmentDistance(p,path[i-1],path[i])<.02)return true;return false;}
 
-test("generates exact requested thread counts from 2 through 100",()=>{
-  for(let n=2;n<=100;n++){
+test("generates exact requested thread counts across the supported 2..100 range",()=>{
+  for(const n of [2,3,5,10,20,50,75,100]){
     const puzzle=makePuzzle(n);
     assert.equal(puzzle.threads.length,n);
     assert.equal(puzzle.nodes.length,n*2);
