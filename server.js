@@ -107,15 +107,17 @@ function segmentsCross(a,b,c,d){
  return o1*o2 < -1 && o3*o4 < -1;
 }
 function activeBlockers(puzzle,thread,removed){
- // A thread is blocked only when one of ITS colored endpoints rests on
- // the interior of another remaining thread. Crossings and drawing order do not block.
- const endpoints=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
+ // A clicked thread is blocked only when an endpoint (colored point) belonging
+ // to ANOTHER remaining thread lies on the interior of this clicked thread.
+ // The clicked thread's own endpoints resting on another line do NOT block it.
+ const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
  const tolerance=14;
  function endpointLiesOnInterior(point,points){
   for(let i=1;i<points.length;i++){
    const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
    if(!len2)continue;
    const rawT=((point.x-a.x)*dx+(point.y-a.y)*dy)/len2;
+   // A shared segment endpoint/junction is not a point lying on the middle of a thread.
    if(rawT<=0.04||rawT>=0.96)continue;
    const x=a.x+rawT*dx,y=a.y+rawT*dy;
    if(Math.hypot(point.x-x,point.y-y)<=tolerance)return true;
@@ -125,8 +127,8 @@ function activeBlockers(puzzle,thread,removed){
  return puzzle.threads
   .filter(other=>other.id!==thread.id&&!removed.includes(other.id))
   .filter(other=>{
-   const points=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
-   return endpoints.some(point=>endpointLiesOnInterior(point,points));
+   const otherPoints=other.points||[puzzle.nodes[other.a],puzzle.nodes[other.b]];
+   return [otherPoints[0],otherPoints[otherPoints.length-1]].some(point=>endpointLiesOnInterior(point,path));
   })
   .map(other=>other.id);
 }
