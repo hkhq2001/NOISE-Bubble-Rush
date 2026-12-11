@@ -14,7 +14,7 @@ test("generates exact requested thread counts from 2 through 100",()=>{
 test("every generated crossing has one visible upper thread and one blocked lower thread",()=>{
   for(let n=2;n<=100;n++){
     const puzzle=makePuzzle(n);
-    for(let i=0;i<puzzle.threads.length;i+=2){
+    for(let i=0;i+1<puzzle.threads.length;i+=2){
       const a=puzzle.threads[i],b=puzzle.threads[i+1];
       const lower=a.layer<b.layer?a:b,upper=lower===a?b:a;
       assert.ok(upper.layer>lower.layer);
