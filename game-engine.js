@@ -14,9 +14,9 @@ function shuffledPairs(count){
  */
 export function makePuzzle(n,difficulty="medium"){
   if(!Number.isInteger(n)||n<2||n>100)throw new RangeError("thread count must be 2..100");
-  const pairCount=Math.floor(n/2),columns=Math.max(1,Math.ceil(Math.sqrt(pairCount*1000/700))),rows=Math.ceil(pairCount/columns);
+  const pairCount=Math.floor(n/2),cellCount=pairCount+(n%2),columns=Math.max(1,Math.round(Math.sqrt(cellCount*1000/700))),rows=Math.ceil(cellCount/columns);
   const cellW=1000/columns,cellH=700/rows;
-  const nodes=[],threads=[],pairOrder=shuffledPairs(pairCount);
+  const nodes=[],threads=[];
   for(let pair=0;pair<pairCount;pair++){
     const col=pair%columns,row=Math.floor(pair/columns),x=col*cellW,y=row*cellH;
     const cx=x+cellW/2,cy=y+cellH/2;
