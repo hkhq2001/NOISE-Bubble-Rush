@@ -102,7 +102,7 @@ function makePuzzle(n,difficulty){
  // Never publish a puzzle with no real over/under crossing: some smooth templates
  // (for example a cloud or a star) can otherwise produce a board with no blockers.
  const puzzleProbe={nodes,threads};
- const hasPlayableBlocker=()=>threads.some(t=>activeBlockerDetails(puzzleProbe,t,[]).blockers.length>0);
+ const hasPlayableBlocker=()=>threads.some(t=>threads.some(other=>other.id!==t.id&&(Number(other.layer)||0)>(Number(t.layer)||0)&&threadCrossingPoints(puzzleProbe,t,other).length>0));
  if(n>=2&&!hasPlayableBlocker()){
   const a=threads[0],b=threads[1];
   const ends=[
