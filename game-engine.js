@@ -42,15 +42,24 @@ function crossings(a,b){
   return hits;
 }
 function forcedCrossingRoutes(){
-  const cx=500+rand(-100,100),cy=350+rand(-70,70),angle=rand(0,Math.PI*2),r1=rand(390,470),r2=rand(390,470);
-  const make=(a,b,bend)=>Array.from({length:19},(_,i)=>{
-    const t=i/18,base={x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t)};
-    const wave=Math.sin(Math.PI*t)*bend;
-    return{x:base.x-Math.sin(angle)*wave,y:base.y+Math.cos(angle)*wave};
-  });
-  const a={x:cx-Math.cos(angle)*r1,y:cy-Math.sin(angle)*r1},b={x:cx+Math.cos(angle)*r1,y:cy+Math.sin(angle)*r1};
-  const c={x:cx+Math.sin(angle)*r2,y:cy-Math.cos(angle)*r2},d={x:cx-Math.sin(angle)*r2,y:cy+Math.cos(angle)*r2};
-  return[make(a,b,rand(-65,65)),make(c,d,rand(-65,65))];
+  const cx=rand(390,610),cy=rand(290,410),angle=rand(0,Math.PI*2);
+  const boundary=(dx,dy)=>{
+    const tx=dx>0?(965-cx)/dx:dx<0?(35-cx)/dx:Infinity;
+    const ty=dy>0?(665-cy)/dy:dy<0?(35-cy)/dy:Infinity;
+    return Math.min(tx>0?tx:Infinity,ty>0?ty:Infinity)*.88;
+  };
+  const route=(dx,dy,bend)=>{
+    const radius=boundary(dx,dy),a={x:cx-dx*radius,y:cy-dy*radius},b={x:cx+dx*radius,y:cy+dy*radius};
+    const normal={x:-dy,y:dx};
+    return Array.from({length:19},(_,i)=>{
+      const t=i/18,wave=Math.sin(2*Math.PI*t)*bend;
+      return{x:lerp(a.x,b.x,t)+normal.x*wave,y:lerp(a.y,b.y,t)+normal.y*wave};
+    });
+  };
+  return[
+    route(Math.cos(angle),Math.sin(angle),rand(-42,42)),
+    route(-Math.sin(angle),Math.cos(angle),rand(-42,42))
+  ];
 }
 export function makePuzzle(n,difficulty="medium"){
   if(!Number.isInteger(n)||n<2||n>100)throw new RangeError("thread count must be 2..100");
