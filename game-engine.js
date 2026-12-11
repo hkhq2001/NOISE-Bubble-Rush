@@ -1,9 +1,27 @@
 const COLORS=["#ff3b5f","#22a7ff","#20d6a1","#ffc247","#a879ff","#ff70bd","#8bdc3f","#ff8747","#48e0e8","#d4e34a","#bd76ff","#ff6688"];
 
+const rand=(min,max)=>min+Math.random()*(max-min);
+const point=(cx,cy,r,a)=>({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r});
+const quad=(a,c,b,t)=>({x:(1-t)*(1-t)*a.x+2*(1-t)*t*c.x+t*t*b.x,y:(1-t)*(1-t)*a.y+2*(1-t)*t*c.y+t*t*b.y});
+
+/* A single thread bends through its crossing point. Both endpoints and bends
+   vary, while the exact shared crossing remains stable for blocker logic. */
+function curvedThread(cx,cy,radius,angle,bend){
+  const start=point(cx,cy,radius,angle+Math.PI);
+  const end=point(cx,cy,radius,angle);
+  const normal={x:-Math.sin(angle),y:Math.cos(angle)};
+  const c1={x:(start.x+cx)/2+normal.x*bend,y:(start.y+cy)/2+normal.y*bend};
+  const c2={x:(cx+end.x)/2-normal.x*bend*.72,y:(cy+end.y)/2-normal.y*bend*.72};
+  const points=[];
+  for(let i=0;i<=4;i++)points.push(quad(start,c1,{x:cx,y:cy},i/4));
+  for(let i=1;i<=4;i++)points.push(quad({x:cx,y:cy},c2,end,i/4));
+  return points;
+}
+
 /*
- * Each crossing is authored once as a pair, not inferred from rendered pixels.
- * The lower thread stores the exact upper-thread ID that blocks it and the
- * crossing marker. SVG draw order uses the same layer values.
+ * Every pair has one authored crossing and an explicit upper/lower relation.
+ * Pair orientation, curvature, length and crossing angle are randomized so
+ * the board does not become a repeated grid of identical X shapes.
  */
 export function makePuzzle(n,difficulty="medium"){
   if(!Number.isInteger(n)||n<2||n>100)throw new RangeError("thread count must be 2..100");
@@ -12,10 +30,13 @@ export function makePuzzle(n,difficulty="medium"){
   const nodes=[],threads=[];
   for(let pair=0;pair<pairCount;pair++){
     const col=pair%columns,row=Math.floor(pair/columns),x=col*cellW,y=row*cellH;
-    const cx=x+cellW/2,cy=y+cellH/2;
-    const dx=cellW*.31,dy=cellH*.31;
-    const p1=[{x:cx-dx,y:cy-dy},{x:cx,y:cy},{x:cx+dx,y:cy+dy}];
-    const p2=[{x:cx-dx,y:cy+dy},{x:cx,y:cy},{x:cx+dx,y:cy-dy}];
+    const cx=x+cellW/2+rand(-cellW*.055,cellW*.055),cy=y+cellH/2+rand(-cellH*.055,cellH*.055);
+    const radius=Math.min(cellW,cellH)*rand(.27,.36);
+    const angle=rand(0,Math.PI*2);
+    const crossingAngle=angle+rand(Math.PI*.34,Math.PI*.66);
+    const bendA=rand(-radius*.38,radius*.38),bendB=rand(-radius*.38,radius*.38);
+    const p1=curvedThread(cx,cy,radius*rand(.9,1.08),angle,bendA);
+    const p2=curvedThread(cx,cy,radius*rand(.9,1.08),crossingAngle,bendB);
     const firstId="t"+(pair*2),secondId="t"+(pair*2+1);
     const firstIsUpper=Math.random()<.5;
     const firstLayer=firstIsUpper?pair*2+1:pair*2;
@@ -29,8 +50,8 @@ export function makePuzzle(n,difficulty="medium"){
   }
   if(n%2){
     const pair=pairCount,col=pair%columns,row=Math.floor(pair/columns),x=col*cellW,y=row*cellH;
-    const cy=y+cellH/2,dx=cellW*.31,a=nodes.length,b=a+1;
-    const points=[{x:x+cellW/2-dx,y:cy},{x:x+cellW/2,y:cy-cellH*.08},{x:x+cellW/2+dx,y:cy}];
+    const cx=x+cellW/2,cy=y+cellH/2,angle=rand(0,Math.PI*2),radius=Math.min(cellW,cellH)*rand(.25,.34);
+    const bend=rand(-radius*.4,radius*.4),points=curvedThread(cx,cy,radius,angle,bend),a=nodes.length,b=a+1;
     nodes.push(points[0],points[points.length-1]);
     threads.push({id:"t"+(n-1),a,b,points,color:COLORS[(n-1)%COLORS.length],layer:n,blockedBy:[],blockerPoints:[]});
   }
