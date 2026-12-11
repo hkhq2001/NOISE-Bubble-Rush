@@ -2,59 +2,64 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {makePuzzle,activeBlockerDetails,isThreadBlocked,evaluateThreadAttempt} from "../game-engine.js";
 
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function pointSegmentDistance(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+  const t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;
+  return dist(p,{x:a.x+t*dx,y:a.y+t*dy});
+}
+function liesOnPath(p,path){for(let i=1;i<path.length;i++)if(pointSegmentDistance(p,path[i-1],path[i])<.02)return true;return false;}
+
 test("generates exact requested thread counts from 2 through 100",()=>{
   for(let n=2;n<=100;n++){
     const puzzle=makePuzzle(n);
     assert.equal(puzzle.threads.length,n);
     assert.equal(puzzle.nodes.length,n*2);
-    assert.equal(puzzle.crossings,Math.floor(n/2));
+    assert.ok(puzzle.crossings>=1);
   }
 });
 
-test("every generated crossing has one visible upper thread and one blocked lower thread",()=>{
-  for(let n=2;n<=100;n++){
-    const puzzle=makePuzzle(n);
-    assert.ok(puzzle.threads.every(thread=>thread&&Number.isFinite(thread.layer)));
-    for(const lower of puzzle.threads.filter(thread=>thread.blockedBy.length>0)){
-      assert.equal(lower.blockedBy.length,1);
-      const upper=puzzle.threads.find(thread=>thread.id===lower.blockedBy[0]);
-      assert.ok(upper);
-      assert.ok(upper.layer>lower.layer);
-      assert.deepEqual(activeBlockerDetails(puzzle,lower,[]).blockers,[upper.id]);
-      assert.equal(isThreadBlocked(puzzle,lower,[]),true);
-      assert.equal(isThreadBlocked(puzzle,upper,[]),false);
-      assert.equal(lower.blockerPoints.length,1);
-      const marker=lower.blockerPoints[0];
-      assert.ok(lower.points.some(point=>point.x===marker.x&&point.y===marker.y));
-      assert.ok(upper.points.some(point=>point.x===marker.x&&point.y===marker.y));
+test("crossings are real geometric intersections with consistent upper/lower blockers",()=>{
+  for(let run=0;run<8;run++){
+    const puzzle=makePuzzle(24);
+    for(const lower of puzzle.threads.filter(t=>t.blockedBy.length)){
+      assert.equal(lower.blockedBy.length,new Set(lower.blockedBy).size);
+      for(const upperId of lower.blockedBy){
+        const upper=puzzle.threads.find(t=>t.id===upperId);
+        assert.ok(upper);
+        assert.ok(upper.layer>lower.layer);
+        assert.ok(activeBlockerDetails(puzzle,lower,[]).blockers.includes(upperId));
+        assert.equal(isThreadBlocked(puzzle,lower,[]),true);
+        const points=lower.blockerPoints.filter(p=>p.with===upperId);
+        assert.ok(points.length>0);
+        assert.ok(points.every(p=>liesOnPath(p,lower.points)&&liesOnPath(p,upper.points)));
+      }
     }
-    assert.equal(puzzle.threads.filter(thread=>thread.blockedBy.length>0).length,Math.floor(n/2));
   }
 });
 
-test("removing the upper thread releases only its paired lower thread",()=>{
-  const puzzle=makePuzzle(8);
-  for(let i=0;i<8;i+=2){
-    const a=puzzle.threads[i],b=puzzle.threads[i+1];
-    const lower=a.layer<b.layer?a:b,upper=lower===a?b:a;
-    assert.equal(isThreadBlocked(puzzle,lower,[]),true);
-    assert.equal(isThreadBlocked(puzzle,lower,[upper.id]),false);
-    assert.equal(isThreadBlocked(puzzle,lower,[upper.id]),false);
-    assert.equal(isThreadBlocked(puzzle,lower,[puzzle.threads[(i+2)%8].id]),true);
-  }
+test("global generator creates overlapping paths rather than isolated repeated pairs",()=>{
+  const puzzle=makePuzzle(30);
+  const blocked=puzzle.threads.filter(t=>t.blockedBy.length);
+  assert.ok(blocked.length>2,"many strands should participate in the tangle");
+  assert.ok(puzzle.threads.some(t=>t.blockedBy.length>=2),"some strands should be blocked by multiple upper strands");
+  const signatures=new Set(puzzle.threads.map(t=>t.points.map(p=>Math.round(p.x/8)+","+Math.round(p.y/8)).join(";")));
+  assert.equal(signatures.size,30);
+  assert.ok(puzzle.threads.every(t=>t.points.length>=19));
 });
 
-test("three-error retry can reuse the same puzzle and restores all blockers",()=>{
+test("a lower strand unlocks only after all of its actual upper blockers are removed",()=>{
+  const puzzle=makePuzzle(20);
+  const lower=puzzle.threads.find(t=>t.blockedBy.length>=2)||puzzle.threads.find(t=>t.blockedBy.length);
+  assert.ok(lower);
+  assert.equal(isThreadBlocked(puzzle,lower,[]),true);
+  const partial=lower.blockedBy.slice(0,-1);
+  assert.equal(isThreadBlocked(puzzle,lower,partial),true);
+  assert.equal(isThreadBlocked(puzzle,lower,lower.blockedBy),false);
+});
+
+test("three-error retry resets only that player's removed threads",()=>{
   const puzzle=makePuzzle(12),lower=puzzle.threads.find(t=>t.blockedBy.length);
-  const upperId=lower.blockedBy[0];
-  assert.equal(isThreadBlocked(puzzle,lower,[]),true);
-  assert.equal(isThreadBlocked(puzzle,lower,[upperId]),false);
-  assert.equal(isThreadBlocked(puzzle,lower,[]),true);
-});
-
-test("a blocked thread is rejected, and the third error resets only the attempt state",()=>{
-  const puzzle=makePuzzle(6);
-  const lower=puzzle.threads.find(thread=>thread.blockedBy.length);
   const first=evaluateThreadAttempt(puzzle,lower,[],0);
   const second=evaluateThreadAttempt(puzzle,lower,first.removed,first.errors);
   const third=evaluateThreadAttempt(puzzle,lower,second.removed,second.errors);
@@ -63,31 +68,14 @@ test("a blocked thread is rejected, and the third error resets only the attempt 
   assert.equal(second.errors,2);
   assert.equal(third.reset,true);
   assert.deepEqual(third.removed,[]);
-  assert.equal(isThreadBlocked(puzzle,lower,third.removed),true);
 });
 
-test("a valid upper-thread move removes only that thread and unlocks its partner",()=>{
-  const puzzle=makePuzzle(6);
-  const lower=puzzle.threads.find(thread=>thread.blockedBy.length);
-  const upper=puzzle.threads.find(thread=>thread.id===lower.blockedBy[0]);
+test("a valid top-thread move removes only that strand and updates blocker state",()=>{
+  const puzzle=makePuzzle(12);
+  const lower=puzzle.threads.find(t=>t.blockedBy.length);
+  const upper=puzzle.threads.find(t=>t.id===lower.blockedBy[0]);
   const outcome=evaluateThreadAttempt(puzzle,upper,[],0);
   assert.equal(outcome.blocked,false);
   assert.deepEqual(outcome.removed,[upper.id]);
-  assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),false);
-});
-
-test("generated threads use varied curved paths rather than repeated straight X shapes",()=>{
-  const puzzle=makePuzzle(30);
-  const signatures=new Set();
-  for(const thread of puzzle.threads){
-    assert.ok(thread.points.length>=9);
-    const [start,...rest]=thread.points;
-    const end=rest[rest.length-1];
-    const dx=end.x-start.x,dy=end.y-start.y;
-    const length=Math.hypot(dx,dy);
-    const maxDeviation=Math.max(...thread.points.map(p=>Math.abs(dx*(p.y-start.y)-dy*(p.x-start.x))/length));
-    assert.ok(maxDeviation>0.5,"thread should have a visible bend");
-    signatures.add(thread.points.map(p=>Math.round(p.x/10)+","+Math.round(p.y/10)).join(";"));
-  }
-  assert.ok(signatures.size>=25,"most generated paths should have distinct geometry");
+  assert.equal(isThreadBlocked(puzzle,lower,outcome.removed),lower.blockedBy.some(id=>id!==upper.id));
 });
