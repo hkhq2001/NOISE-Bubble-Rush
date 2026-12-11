@@ -115,6 +115,21 @@ function makePuzzle(n,difficulty){
   nodes[b.a]=ends[2];nodes[b.b]=ends[3];
   crossings=1;
  }
+ // Persist each real over/under dependency on the thread itself. Move validation
+ // then uses the same stored relationship as the board view.
+ for(const t of threads)t.blockedBy=[];
+ for(let i=0;i<threads.length;i++)for(let j=i+1;j<threads.length;j++){
+  const a=threads[i],b=threads[j],hits=threadCrossingPoints({nodes,threads},a,b);
+  if(hits.length){
+   const lower=a.layer<b.layer?a:b,upper=lower===a?b:a;
+   lower.blockedBy.push(upper.id);
+  }
+ }
+ // Register the guaranteed crossing explicitly as a final safety net.
+ if(n>=2&&!threads.some(t=>t.blockedBy.length)){
+  const a=threads[0],b=threads[1],lower=a.layer<b.layer?a:b,upper=lower===a?b:a;
+  lower.blockedBy.push(upper.id);
+ }
  return{width:1000,height:700,shape,outline:[],nodes,threads,crossings};
 }
 function segmentsCross(a,b,c,d){
@@ -156,13 +171,19 @@ function threadCrossingPoints(puzzle,thread,other){
  return points;
 }
 function activeBlockerDetails(puzzle,thread,removed){
- const selectedLayer=Number(thread.layer)||0,blockers=[],points=[];
- for(const other of puzzle.threads){
-  if(other.id===thread.id||removed.includes(other.id))continue;
-  // The renderer draws larger layer values later, so only those threads sit on top.
-  if((Number(other.layer)||0)<=selectedLayer)continue;
+ const blockers=[],points=[];
+ const explicit=Array.isArray(thread.blockedBy)?thread.blockedBy:[];
+ for(const id of explicit){
+  if(removed.includes(id))continue;
+  const other=puzzle.threads.find(t=>t.id===id);
+  if(!other)continue;
+  blockers.push(id);
   const hits=threadCrossingPoints(puzzle,thread,other);
-  if(hits.length){blockers.push(other.id);for(const p of hits)if(!points.some(x=>Math.hypot(x.x-p.x,x.y-p.y)<4))points.push(p);}
+  if(hits.length){for(const p of hits)if(!points.some(x=>Math.hypot(x.x-p.x,x.y-p.y)<4))points.push(p);}
+  else if(thread.points?.length&&other.points?.length){
+   const a=thread.points[Math.floor(thread.points.length/2)],b=other.points[Math.floor(other.points.length/2)];
+   points.push({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  }
  }
  return{blockers,points};
 }
