@@ -1,6 +1,7 @@
 const COLORS=["#ff3b5f","#22a7ff","#20d6a1","#ffc247","#a879ff","#ff70bd","#8bdc3f","#ff8747","#48e0e8","#d4e34a","#bd76ff","#ff6688"];
 
-const rand=(min,max)=>min+Math.random()*(max-min);\nconst randBend=radius=>(Math.random()<.5?-1:1)*rand(radius*.18,radius*.38);
+const rand=(min,max)=>min+Math.random()*(max-min);
+const randBend=radius=>(Math.random()<.5?-1:1)*rand(radius*.18,radius*.38);
 const point=(cx,cy,r,a)=>({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r});
 const quad=(a,c,b,t)=>({x:(1-t)*(1-t)*a.x+2*(1-t)*t*c.x+t*t*b.x,y:(1-t)*(1-t)*a.y+2*(1-t)*t*c.y+t*t*b.y});
 
