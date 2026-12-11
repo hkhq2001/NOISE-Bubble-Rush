@@ -112,7 +112,7 @@ function activeBlockers(puzzle,thread,removed){
  // Crossings between two line bodies do not block a thread by themselves.
  const path=thread.points||[puzzle.nodes[thread.a],puzzle.nodes[thread.b]];
  const ENDPOINT_CLEARANCE=18;
- const POINT_ON_LINE_TOLERANCE=5;
+ const POINT_ON_LINE_TOLERANCE=1.25;
  const segments=[];
  let totalLength=0;
  for(let i=1;i<path.length;i++){
