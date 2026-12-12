@@ -11,48 +11,52 @@ function bezier(a,b,c,d,t){
   return{x:s*s*s*a.x+3*s*s*t*b.x+3*s*t*t*c.x+t*t*t*d.x,y:s*s*s*a.y+3*s*s*t*b.y+3*s*t*t*c.y+t*t*t*d.y};
 }
 function makeRoute(){
+  // Each strand is a one-off organic wandering path. There are no named
+  // silhouettes or reusable shape templates: every board gets fresh anchors.
   let a=edgePoint(),d=edgePoint(),tries=0;
-  while((distance(a,d)<340 || (Math.abs(a.x-d.x)<100&&Math.abs(a.y-d.y)<100))&&tries++<24)d=edgePoint();
-  const kind=Math.floor(Math.random()*8),points=[];
-  const dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy)||1;
-  const tx=dx/len,ty=dy/len,nx=-ty,ny=tx;
-  const amp=rand(105,245),phase=rand(0,Math.PI*2),freq=rand(2.2,4.8);
-  const smoothStep=t=>t*t*(3-2*t);
-  for(let i=0;i<=72;i++){
-    const t=i/72,fade=Math.pow(Math.sin(Math.PI*t),.72);
-    let off=0,along=0;
-    switch(kind){
-      case 0: // Deep asymmetric S with two broad opposing bends.
-        off=fade*(Math.sin(2*Math.PI*t+phase)*amp*.9+Math.sin(4*Math.PI*t+phase*.4)*amp*.22);
-        along=fade*Math.sin(3*Math.PI*t+phase)*amp*.12;break;
-      case 1: // Tight irregular waves, unlike a straight crossing line.
-        off=fade*(Math.sin(freq*Math.PI*t+phase)*amp*.72+Math.sin(2.7*freq*Math.PI*t)*amp*.2);
-        along=fade*Math.sin(3*Math.PI*t+phase)*amp*.16;break;
-      case 2: { // Large hook that curls back before heading to its endpoint.
-        const turn=smoothStep(Math.min(1,Math.max(0,(t-.12)/.76)));
-        off=fade*(Math.sin(Math.PI*turn)*amp*1.05+(t<.5?-1:1)*Math.sin(2*Math.PI*t+phase)*amp*.22);
-        along=fade*Math.sin(2*Math.PI*t+phase)*amp*.25;break;
+  while((distance(a,d)<260 || (Math.abs(a.x-d.x)<70&&Math.abs(a.y-d.y)<70))&&tries++<30)d=edgePoint();
+
+  const anchors=[a];
+  const count=8+Math.floor(Math.random()*5); // 8..12 irregular waypoints
+  for(let i=0;i<count;i++){
+    const previous=anchors[anchors.length-1];
+    let candidate=null;
+    // Mostly jump to a fresh random region; sometimes curl back near the
+    // previous waypoint. This creates incidental bends and loops, never icons.
+    for(let attempt=0;attempt<18;attempt++){
+      if(Math.random()<.28){
+        const angle=rand(0,Math.PI*2),radius=rand(75,235);
+        candidate={x:previous.x+Math.cos(angle)*radius,y:previous.y+Math.sin(angle)*radius};
+      }else{
+        candidate={x:rand(65,935),y:rand(65,635)};
       }
-      case 3: // Open loop / eye-shaped twist.
-        off=fade*Math.sin(2*Math.PI*t+phase)*amp*1.08;
-        along=fade*Math.sin(4*Math.PI*t+phase)*amp*.62;break;
-      case 4: // Multi-cornered ribbon, softened into a flowing path.
-        off=fade*(Math.sin(3*Math.PI*t+phase)*amp*.82+Math.sin(7*Math.PI*t+phase*.6)*amp*.13);
-        along=fade*Math.sin(5*Math.PI*t+phase)*amp*.2;break;
-      case 5: // Uneven double-loop with changing radius.
-        off=fade*(Math.sin(4*Math.PI*t+phase)*amp*.78+Math.sin(2*Math.PI*t+phase)*amp*.28);
-        along=fade*Math.cos(4*Math.PI*t+phase)*amp*.48;break;
-      case 6: // Long sweeping arc with a sharp counter-bend.
-        off=fade*(Math.sin(Math.PI*t+phase*.18)*amp*.55-Math.sin(3*Math.PI*t+phase)*amp*.78);
-        along=fade*Math.sin(2*Math.PI*t+phase)*amp*.18;break;
-      default: // Loose spiral-like wandering path.
-        off=fade*(Math.sin(5*Math.PI*t+phase)*amp*.72+Math.sin(2*Math.PI*t+phase)*amp*.34);
-        along=fade*(Math.cos(5*Math.PI*t+phase)*amp*.42);
+      candidate.x=Math.max(55,Math.min(945,candidate.x));
+      candidate.y=Math.max(55,Math.min(645,candidate.y));
+      if(distance(previous,candidate)>58){break;}
     }
-    const x=a.x+tx*(t*len+along)+nx*off;
-    const y=a.y+ty*(t*len+along)+ny*off;
-    points.push({x:Math.max(35,Math.min(965,x)),y:Math.max(35,Math.min(665,y))});
+    anchors.push(candidate||{x:rand(65,935),y:rand(65,635)});
   }
+  anchors.push(d);
+
+  // Catmull-Rom interpolation turns the random anchor chain into a continuous,
+  // flowing strand. Slight random tension variation keeps curves from repeating.
+  const points=[];
+  const samples=10;
+  const tension=rand(.13,.22);
+  for(let i=0;i<anchors.length-1;i++){
+    const p0=anchors[Math.max(0,i-1)],p1=anchors[i];
+    const p2=anchors[i+1],p3=anchors[Math.min(anchors.length-1,i+2)];
+    for(let step=0;step<samples;step++){
+      const t=step/samples,t2=t*t,t3=t2*t;
+      const x=.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
+      const y=.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3);
+      points.push({
+        x:Math.max(38,Math.min(962,x+(Math.random()-.5)*tension*12)),
+        y:Math.max(38,Math.min(662,y+(Math.random()-.5)*tension*12))
+      });
+    }
+  }
+  points.push({...d});
   return points;
 }
 function intersection(a,b,c,d){
