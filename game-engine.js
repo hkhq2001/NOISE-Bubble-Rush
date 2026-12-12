@@ -59,9 +59,9 @@ const SHAPE_LIBRARY=[
     [[500,520],[430,575],[380,625]],[[500,520],[570,575],[620,625]]
   ]}
 ];
-function smoothStroke(raw,offset=0){
+function smoothStroke(raw,offset=0,sampleCount=14){
   const pts=raw.map(([x,y])=>({x:x+offset,y:y+offset*.23}));
-  const out=[],samples=14;
+  const out=[],samples=sampleCount;
   for(let i=0;i<pts.length-1;i++){
     const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
     for(let k=0;k<samples;k++){
@@ -135,7 +135,7 @@ function makeShapeRoutes(n,shape){
         {x:p.x+dx*.72-normal.x*loop*.7,y:p.y+dy*.72-normal.y*loop*.7}
       );
     }
-    const route=smoothStroke(anchors.map(p=>[p.x,p.y]));
+    const route=smoothStroke(anchors.map(p=>[p.x,p.y]),0,5);
     return route.map((p,j)=>{
       const taper=Math.sin(Math.PI*j/Math.max(1,route.length-1));
       return{
