@@ -135,7 +135,7 @@ function makeShapeRoutes(n,shape){
         {x:p.x+dx*.72-normal.x*loop*.7,y:p.y+dy*.72-normal.y*loop*.7}
       );
     }
-    const route=smoothStroke(anchors.map(p=>[p.x,p.y]),0,5);
+    const route=smoothStroke(anchors.map(p=>[p.x,p.y]),0,4);
     return route.map((p,j)=>{
       const taper=Math.sin(Math.PI*j/Math.max(1,route.length-1));
       return{
@@ -182,7 +182,13 @@ function crossings(a,b){
       if(Math.max(p.x,q.x)<Math.min(r.x,s.x)||Math.max(r.x,s.x)<Math.min(p.x,q.x)||
          Math.max(p.y,q.y)<Math.min(r.y,s.y)||Math.max(r.y,s.y)<Math.min(p.y,q.y))continue;
       const hit=intersection(p,q,r,s);
-      if(hit&&!hits.some(point=>distance(hit,point)<8))hits.push(hit);
+      if(!hit)continue;
+      const gx=Math.floor(hit.x/8),gy=Math.floor(hit.y/8);
+      let duplicate=false;
+      for(let oy=-1;oy<=1&&!duplicate;oy++)for(let ox=-1;ox<=1;ox++){
+        if(seen.has((gx+ox)+","+(gy+oy))){duplicate=true;break;}
+      }
+      if(!duplicate){seen.add(gx+","+gy);hits.push(hit);}
     }
   }
   return hits;
