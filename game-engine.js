@@ -153,10 +153,37 @@ function intersection(a,b,c,d){
   return{x:a.x+t*rx,y:a.y+t*ry};
 }
 function crossings(a,b){
-  const hits=[];
-  for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++){
-    const p=intersection(a[i-1],a[i],b[j-1],b[j]);
-    if(p&&!hits.some(q=>distance(p,q)<8))hits.push(p);
+  const hits=[],cell=28,cols=36,rows=26,grid=new Map();
+  const key=(x,y)=>y*cols+x;
+  const clampX=x=>Math.max(0,Math.min(cols-1,Math.floor(x/cell)));
+  const clampY=y=>Math.max(0,Math.min(rows-1,Math.floor(y/cell)));
+  // Index the second strand's short segments by their bounding cells so
+  // distant pieces are never compared during intersection testing.
+  for(let j=1;j<b.length;j++){
+    const p=b[j-1],q=b[j];
+    const x0=clampX(Math.min(p.x,q.x)),x1=clampX(Math.max(p.x,q.x));
+    const y0=clampY(Math.min(p.y,q.y)),y1=clampY(Math.max(p.y,q.y));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      const k=key(x,y),bucket=grid.get(k)||[];
+      bucket.push(j);grid.set(k,bucket);
+    }
+  }
+  const seen=new Set();
+  for(let i=1;i<a.length;i++){
+    const p=a[i-1],q=a[i];
+    const x0=clampX(Math.min(p.x,q.x)),x1=clampX(Math.max(p.x,q.x));
+    const y0=clampY(Math.min(p.y,q.y)),y1=clampY(Math.max(p.y,q.y));
+    const candidates=new Set();
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      for(const j of grid.get(key(x,y))||[])candidates.add(j);
+    }
+    for(const j of candidates){
+      const r=b[j-1],s=b[j];
+      if(Math.max(p.x,q.x)<Math.min(r.x,s.x)||Math.max(r.x,s.x)<Math.min(p.x,q.x)||
+         Math.max(p.y,q.y)<Math.min(r.y,s.y)||Math.max(r.y,s.y)<Math.min(p.y,q.y))continue;
+      const hit=intersection(p,q,r,s);
+      if(hit&&!hits.some(point=>distance(hit,point)<8))hits.push(hit);
+    }
   }
   return hits;
 }
