@@ -121,3 +121,16 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 .blocker-marker{filter:drop-shadow(0 2px 5px #000d)}
 .active-board .thread-hit{cursor:pointer}
 .active-board .thread-hit:active{opacity:.9}
+
+
+/* Refined Line Tangle strands: smooth, glossy, softly raised, and easy to tap */
+.board{overflow:visible}
+.active-board{touch-action:pan-y}
+.active-board .thread-hit{cursor:pointer}
+.active-board .thread-hit path{vector-effect:non-scaling-stroke}
+.active-board .thread-hit path:nth-of-type(1){stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 7px 5px #000c)}
+.active-board .thread-hit path:nth-of-type(2){stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 3px 3px #000b) drop-shadow(0 0 5px currentColor)}
+.active-board .thread-hit path:nth-of-type(3){stroke-linecap:round;stroke-linejoin:round;mix-blend-mode:screen;opacity:.8}
+.active-board .thread-hit path:nth-of-type(4){pointer-events:stroke;cursor:pointer}
+.active-board .thread-hit circle{filter:drop-shadow(0 5px 5px #000d) drop-shadow(0 0 8px #fff8)}
+.active-board .thread-hit:active{filter:brightness(1.18)}
