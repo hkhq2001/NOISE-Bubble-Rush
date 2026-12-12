@@ -139,3 +139,9 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 /* Original Line Tangle board treatment */
 .board-wrap{background:#fbfaf3;border:1px solid #e8e4d9;box-shadow:0 5px 18px #00000012;padding:8px}
 .board{background:transparent}
+
+/* Line Tangle reference board: pale playfield, fine strands and bead nodes */
+.board-wrap{background:#fffaf1;border:1px solid #e8dfd0;box-shadow:0 8px 28px #0002,inset 0 0 18px #d8cbb833}
+.board-wrap:before,.board-wrap:after{display:none}
+.board{background:#fffaf1;border-radius:16px}
+.thread-hit{cursor:pointer}
