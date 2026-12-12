@@ -12,46 +12,48 @@ function bezier(a,b,c,d,t){
 }
 function makeRoute(){
   let a=edgePoint(),d=edgePoint(),tries=0;
-  while((distance(a,d)<300 || (Math.abs(a.x-d.x)<100&&Math.abs(a.y-d.y)<100))&&tries++<24)d=edgePoint();
-  const kind=Math.floor(Math.random()*6), points=[];
-  const dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-  const at=(t,offset=0)=>({x:lerp(a.x,d.x,t)+nx*offset,y:lerp(a.y,d.y,t)+ny*offset});
-  if(kind===0){
-    // Long sweeping S-curve.
-    const amp=rand(100,260),phase=rand(-.7,.7);
-    for(let i=0;i<=36;i++){const t=i/36;points.push(at(t,Math.sin((t+phase)*Math.PI*2)*amp*(.55+.45*Math.sin(Math.PI*t))));}
-  }else if(kind===1){
-    // Angular, irregular zig-zag with softened corners.
-    const anchors=[a];
-    const count= Math.floor(rand(4,7));
-    for(let k=1;k<count;k++)anchors.push(at(k/count,rand(-260,260)));
-    anchors.push(d);
-    for(let k=0;k<anchors.length-1;k++){
-      const p0=anchors[Math.max(0,k-1)],p1=anchors[k],p2=anchors[k+1],p3=anchors[Math.min(anchors.length-1,k+2)];
-      for(let j=0;j<7;j++){const t=j/7,t2=t*t,t3=t2*t;points.push({x:.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),y:.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)});}
+  while((distance(a,d)<340 || (Math.abs(a.x-d.x)<100&&Math.abs(a.y-d.y)<100))&&tries++<24)d=edgePoint();
+  const kind=Math.floor(Math.random()*8),points=[];
+  const dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy)||1;
+  const tx=dx/len,ty=dy/len,nx=-ty,ny=tx;
+  const amp=rand(105,245),phase=rand(0,Math.PI*2),freq=rand(2.2,4.8);
+  const smoothStep=t=>t*t*(3-2*t);
+  for(let i=0;i<=72;i++){
+    const t=i/72,fade=Math.pow(Math.sin(Math.PI*t),.72);
+    let off=0,along=0;
+    switch(kind){
+      case 0: // Deep asymmetric S with two broad opposing bends.
+        off=fade*(Math.sin(2*Math.PI*t+phase)*amp*.9+Math.sin(4*Math.PI*t+phase*.4)*amp*.22);
+        along=fade*Math.sin(3*Math.PI*t+phase)*amp*.12;break;
+      case 1: // Tight irregular waves, unlike a straight crossing line.
+        off=fade*(Math.sin(freq*Math.PI*t+phase)*amp*.72+Math.sin(2.7*freq*Math.PI*t)*amp*.2);
+        along=fade*Math.sin(3*Math.PI*t+phase)*amp*.16;break;
+      case 2: { // Large hook that curls back before heading to its endpoint.
+        const turn=smoothStep(Math.min(1,Math.max(0,(t-.12)/.76)));
+        off=fade*(Math.sin(Math.PI*turn)*amp*1.05+(t<.5?-1:1)*Math.sin(2*Math.PI*t+phase)*amp*.22);
+        along=fade*Math.sin(2*Math.PI*t+phase)*amp*.25;break;
+      }
+      case 3: // Open loop / eye-shaped twist.
+        off=fade*Math.sin(2*Math.PI*t+phase)*amp*1.08;
+        along=fade*Math.sin(4*Math.PI*t+phase)*amp*.62;break;
+      case 4: // Multi-cornered ribbon, softened into a flowing path.
+        off=fade*(Math.sin(3*Math.PI*t+phase)*amp*.82+Math.sin(7*Math.PI*t+phase*.6)*amp*.13);
+        along=fade*Math.sin(5*Math.PI*t+phase)*amp*.2;break;
+      case 5: // Uneven double-loop with changing radius.
+        off=fade*(Math.sin(4*Math.PI*t+phase)*amp*.78+Math.sin(2*Math.PI*t+phase)*amp*.28);
+        along=fade*Math.cos(4*Math.PI*t+phase)*amp*.48;break;
+      case 6: // Long sweeping arc with a sharp counter-bend.
+        off=fade*(Math.sin(Math.PI*t+phase*.18)*amp*.55-Math.sin(3*Math.PI*t+phase)*amp*.78);
+        along=fade*Math.sin(2*Math.PI*t+phase)*amp*.18;break;
+      default: // Loose spiral-like wandering path.
+        off=fade*(Math.sin(5*Math.PI*t+phase)*amp*.72+Math.sin(2*Math.PI*t+phase)*amp*.34);
+        along=fade*(Math.cos(5*Math.PI*t+phase)*amp*.42);
     }
-    points.push(d);
-  }else if(kind===2){
-    // Multi-frequency ribbon waves.
-    const amp=rand(55,145),freq=rand(3.1,5.8),phase=rand(0,Math.PI*2),secondary=rand(18,65);
-    for(let i=0;i<=42;i++){const t=i/42,fade=Math.sin(Math.PI*t);points.push(at(t,fade*(Math.sin(freq*Math.PI*t+phase)*amp+Math.sin((freq*1.83)*Math.PI*t)*secondary)));}
-  }else if(kind===3){
-    // Hook / hairpin turn.
-    const turn=rand(.32,.68),side=Math.random()<.5?-1:1,amp=rand(170,300);
-    for(let i=0;i<=40;i++){const t=i/40;let offset;if(t<turn){const u=t/turn;offset=side*amp*Math.sin(u*Math.PI*.5);}else{const u=(t-turn)/(1-turn);offset=side*amp*(1-u)+side*rand(-24,24)*Math.sin(u*Math.PI);}points.push(at(t,offset));}
-  }else if(kind===4){
-    // Broad loop-like curl before returning to the far edge.
-    const phase=rand(0,Math.PI*2),amp=rand(170,250);
-    for(let i=0;i<=48;i++){const t=i/48,fade=Math.sin(Math.PI*t);const loop=Math.sin(2*Math.PI*t+phase)*amp*fade;const drift=Math.sin(Math.PI*2*t)*amp*.42*fade;points.push({x:lerp(a.x,d.x,t)+nx*loop+(-ny)*drift,y:lerp(a.y,d.y,t)+ny*loop+nx*drift});}
-  }else{
-    // Asymmetric double-bend Bézier.
-    const b1=at(rand(.12,.38),rand(-280,280)),b2=at(rand(.62,.9),rand(-280,280));
-    for(let i=0;i<=40;i++){const t=i/40;points.push(bezier(a,b1,b2,d,t));}
-    const wave=rand(-75,75),phase=rand(0,Math.PI*2);
-    for(let i=1;i<points.length-1;i++){const t=i/(points.length-1),fade=Math.sin(Math.PI*t);points[i].x+=nx*Math.sin(3*Math.PI*t+phase)*wave*fade;points[i].y+=ny*Math.sin(3*Math.PI*t+phase)*wave*fade;}
+    const x=a.x+tx*(t*len+along)+nx*off;
+    const y=a.y+ty*(t*len+along)+ny*off;
+    points.push({x:Math.max(35,Math.min(965,x)),y:Math.max(35,Math.min(665,y))});
   }
-  // Keep every sampled point inside the playable board.
-  return points.map(p=>({x:Math.max(35,Math.min(965,p.x)),y:Math.max(35,Math.min(665,p.y))}));
+  return points;
 }
 function intersection(a,b,c,d){
   const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y,den=rx*sy-ry*sx;
