@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null;const animatingThreads=new Set();let celebratedFinishKey='',lastBlockedThreadId=null;
+const $=id=>document.getElementById(id);let state={},player=null,liveSocket=null,selectedId=null,selectedEndpoint=null;const animatingThreads=new Set();let celebratedFinishKey='',lastBlockedThreadId=null;
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function show(id){['home','player','admin','watch'].forEach(x=>$(x).classList.toggle('hidden',x!==id));if(id==='watch')renderState();if(id==='admin')restoreAdmin()}
 async function api(url,opts={}){const r=await fetch(url,{...opts,credentials:'same-origin',headers:{'Content-Type':'application/json',...(opts.headers||{})}});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||'حدث خطأ');return j}
@@ -32,21 +32,18 @@ async function attempt(id){
   renderState();
  }catch(e){toast(e.message);renderState()}finally{animatingThreads.delete(id)}
 }
-function pickThread(event){
+function tapEndpoint(event){
  if(!player?.puzzle||player.status!=='playing'||state.status!=='running')return;
- const svg=event.currentTarget,rect=svg.getBoundingClientRect();
- const x=(event.clientX-rect.left)/rect.width*1000,y=(event.clientY-rect.top)/rect.height*700;
- const removed=new Set(player.removed||[]);
- const pointDistance=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)};
- let best=null,bestDistance=Infinity;
- for(const thread of player.puzzle.threads){
-  if(removed.has(thread.id)||animatingThreads.has(thread.id))continue;
-  const pts=thread.points||[player.puzzle.nodes[thread.a],player.puzzle.nodes[thread.b]];
-  let d=Infinity;for(let i=1;i<pts.length;i++)d=Math.min(d,pointDistance({x,y},pts[i-1],pts[i]));
-  if(d<bestDistance-1||(Math.abs(d-bestDistance)<=1&&(!best||thread.layer>best.layer))){best=thread;bestDistance=d}
+ const node=event.target.closest?.('circle[data-thread][data-endpoint]');
+ if(!node)return;
+ const threadId=node.getAttribute('data-thread'),endpoint=node.getAttribute('data-endpoint');
+ const thread=player.puzzle.threads.find(t=>t.id===threadId);
+ if(!thread||(player.removed||[]).includes(threadId)||animatingThreads.has(threadId))return;
+ if(selectedEndpoint&&selectedEndpoint.threadId===threadId&&selectedEndpoint.endpoint!==endpoint){
+  selectedEndpoint=null;attempt(threadId);return;
  }
- // Select the nearest visible centerline, not whichever thick SVG stroke happens to be painted last.
- if(best&&bestDistance<=34)attempt(best.id);
+ selectedEndpoint={threadId,endpoint};
+ renderState();
 }
 function boardMarkup(p,interactive=false){
  if(!p?.puzzle)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';
@@ -54,11 +51,11 @@ function boardMarkup(p,interactive=false){
  const defs='<defs><filter id="threadShadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/><feOffset dy="7" dx="2"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+q.threads.map((t,i)=>'<radialGradient id="bubbleGrad'+i+'" cx="28%" cy="22%" r="78%"><stop offset="0%" stop-color="#ffffff"/><stop offset="18%" stop-color="'+t.color+'"/><stop offset="76%" stop-color="'+t.color+'"/><stop offset="100%" stop-color="'+t.color+'"/></radialGradient>').join('')+'</defs>';
  const lines=[...q.threads].sort((a,b)=>(a.layer??0)-(b.layer??0)).filter(t=>!removed.has(t.id)).map(t=>{
   const i=Number(t.id.replace('t',''))||0,a=q.nodes[t.a],b=q.nodes[t.b],pts=t.points||[a,b],d=pts.map((v,j)=>(j?'L':'M')+v.x.toFixed(1)+' '+v.y.toFixed(1)).join(' ');
-  return '<g data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><path d="'+d+'" fill="none" stroke="#090b18" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/><path d="'+d+'" fill="none" stroke="'+t.color+'" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#threadShadow)"/><path d="'+d+'" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+a.x+'" cy="'+a.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82"/><circle cx="'+b.x+'" cy="'+b.y+'" r="10" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="3"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82"/></g>';
+  return '<g data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><path d="'+d+'" fill="none" stroke="#090b18" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/><path d="'+d+'" fill="none" stroke="'+t.color+'" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#threadShadow)"/><path d="'+d+'" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle data-thread="'+t.id+'" data-endpoint="a" cx="'+a.x+'" cy="'+a.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82"/><circle data-thread="'+t.id+'" data-endpoint="b" cx="'+b.x+'" cy="'+b.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82"/></g>';
  }).join('');
  // Markers are rendered after every thread so even a top thread cannot hide a blocker dot.
  const marks=interactive?q.threads.filter(t=>t.id===lastBlockedThreadId&&!removed.has(t.id)).flatMap(t=>(t.blockerPoints||[]).slice(0,1).map(p=>'<g class="blocker-marker" pointer-events="none"><circle cx="'+p.x+'" cy="'+p.y+'" r="9" fill="#fff0f2" stroke="#ff5364" stroke-width="3"/><circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="#ff5364"/></g>')).join(''):' ';
- return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img" '+(interactive?'onclick="pickThread(event)"':'')+'>'+defs+lines+marks+'</svg>';
+ return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img" '+(interactive?'onclick="tapEndpoint(event)"':'')+'>'+defs+lines+marks+'</svg>';
 }
 function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',ended:'انتهى الوقت',timedout:'انتهى الوقت',waiting:'ينتظر',playing:'يفك الخيوط',finished:'أنهى اللغز'})[s]||s}
 function renderLeaderboard(list,target){const ranked=[...list].sort((a,b)=>{const af=a.status==='finished',bf=b.status==='finished';if(af!==bf)return af?-1:1;if(af&&bf)return (a.elapsedMs-b.elapsedMs)||((a.totalErrors??0)-(b.totalErrors??0));const ap=(a.removed||[]).length,bp=(b.removed||[]).length;return bp-ap||((a.totalErrors??a.errors??0)-(b.totalErrors??b.errors??0))||a.name.localeCompare(b.name,'ar')});$(target).innerHTML=ranked.map((p,i)=>'<div class="rank-row '+(i===0&&p.status==='finished'?'rank-first':'')+'"><span class="rank-number">'+(i+1)+'</span><b>'+esc(p.name)+'</b><span class="rank-time">'+(p.status==='finished'?'أنهى · '+fmt(p.elapsedMs):fmt(p.elapsedMs)+' · '+(p.removed||[]).length+' خيط')+'</span><span class="rank-errors">✖ '+(p.totalErrors??p.errors??0)+'</span></div>').join('')||'<p>بانتظار تسجيل اللاعبين.</p>'}
