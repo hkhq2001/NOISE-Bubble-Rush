@@ -75,19 +75,72 @@ function smoothStroke(raw,offset=0){
   return out;
 }
 function makeShapeRoutes(n,shape){
-  const template=shape.strokes;
+  const template=shape.strokes.map(stroke=>smoothStroke(stroke));
+  const randInt=(a,b)=>Math.floor(rand(a,b+1));
+  const samplePath=(path,count,reverse=false)=>{
+    const out=[];
+    for(let k=0;k<count;k++){
+      const t=k/(count-1);
+      const index=Math.max(0,Math.min(path.length-1,Math.round((reverse?1-t:t)*(path.length-1))));
+      const p=path[index],before=path[Math.max(0,index-2)],after=path[Math.min(path.length-1,index+2)];
+      const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+      const normal={x:-dy/len,y:dx/len};
+      const wobble=rand(-17,17);
+      out.push({x:p.x+normal.x*wobble+rand(-5,5),y:p.y+normal.y*wobble+rand(-5,5)});
+    }
+    return out;
+  };
   return Array.from({length:n},(_,i)=>{
-    const stroke=template[i%template.length];
-    const repeat=Math.floor(i/template.length);
-    const offset=repeat===0?0:(repeat%2?1:-1)*Math.min(18,repeat*3.2);
-    const route=smoothStroke(stroke,offset);
-    // Small controlled variation preserves the silhouette while making each
-    // stage feel different; no random animal/icon is drawn outside the chosen design.
+    // Every strand travels through several different parts of the same
+    // silhouette. This preserves the recognizable outer idea while creating
+    // many real crossings and multiple blockers per strand.
+    const pieceCount=3+randInt(0,2);
+    const anchors=[];
+    const used=[];
+    for(let piece=0;piece<pieceCount;piece++){
+      let index=randInt(0,template.length-1);
+      if(template.length>2&&used.length<template.length-1){
+        let guard=0;
+        while(used.includes(index)&&guard++<20)index=randInt(0,template.length-1);
+      }
+      used.push(index);
+      const path=template[index];
+      const reverse=Math.random()<.5;
+      const count=randInt(5,8);
+      const fragment=samplePath(path,count,reverse);
+      if(anchors.length){
+        // A broad, smooth bridge between silhouette regions deliberately
+        // weaves across other strands instead of keeping each feature isolated.
+        const from=anchors[anchors.length-1],to=fragment[0];
+        const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy)||1;
+        const normal={x:-dy/len,y:dx/len};
+        const bend=rand(-.32,.32)*Math.min(260,len+180);
+        anchors.push({
+          x:(from.x+to.x)/2+normal.x*bend+rand(-24,24),
+          y:(from.y+to.y)/2+normal.y*bend+rand(-24,24)
+        });
+      }
+      anchors.push(...fragment);
+    }
+    // Extra interior detours produce loops and crossovers without drawing
+    // recognizable icons as a single uninterrupted outline.
+    if(anchors.length>=8&&Math.random()<.85){
+      const at=randInt(2,anchors.length-4);
+      const p=anchors[at],q=anchors[at+1];
+      const dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy)||1;
+      const normal={x:-dy/len,y:dx/len};
+      const side=Math.random()<.5?-1:1,loop=rand(35,95)*side;
+      anchors.splice(at+1,0,
+        {x:p.x+dx*.28+normal.x*loop,y:p.y+dy*.28+normal.y*loop},
+        {x:p.x+dx*.72-normal.x*loop*.7,y:p.y+dy*.72-normal.y*loop*.7}
+      );
+    }
+    const route=smoothStroke(anchors.map(p=>[p.x,p.y]));
     return route.map((p,j)=>{
       const taper=Math.sin(Math.PI*j/Math.max(1,route.length-1));
       return{
-        x:Math.max(28,Math.min(972,p.x+(Math.random()-.5)*5*taper)),
-        y:Math.max(28,Math.min(672,p.y+(Math.random()-.5)*5*taper))
+        x:Math.max(28,Math.min(972,p.x+(Math.random()-.5)*7*taper)),
+        y:Math.max(28,Math.min(672,p.y+(Math.random()-.5)*7*taper))
       };
     });
   });
