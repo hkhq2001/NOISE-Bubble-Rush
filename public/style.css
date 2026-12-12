@@ -134,3 +134,8 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 .active-board .thread-hit path:nth-of-type(4){pointer-events:stroke;cursor:pointer}
 .active-board .thread-hit circle{filter:drop-shadow(0 5px 5px #000d) drop-shadow(0 0 8px #fff8)}
 .active-board .thread-hit:active{filter:brightness(1.18)}
+
+
+/* Original Line Tangle board treatment */
+.board-wrap{background:#fbfaf3;border:1px solid #e8e4d9;box-shadow:0 5px 18px #00000012;padding:8px}
+.board{background:transparent}
