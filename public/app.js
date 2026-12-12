@@ -32,30 +32,37 @@ async function attempt(id){
   renderState();
  }catch(e){toast(e.message);renderState()}finally{animatingThreads.delete(id)}
 }
-function tapEndpoint(event){
+function tapThread(event){
  if(!player?.puzzle||player.status!=='playing'||state.status!=='running')return;
- const node=event.target.closest?.('circle[data-thread][data-endpoint]');
- if(!node)return;
- const threadId=node.getAttribute('data-thread'),endpoint=node.getAttribute('data-endpoint');
- const thread=player.puzzle.threads.find(t=>t.id===threadId);
- if(!thread||(player.removed||[]).includes(threadId)||animatingThreads.has(threadId))return;
- if(selectedEndpoint&&selectedEndpoint.threadId===threadId&&selectedEndpoint.endpoint!==endpoint){
-  selectedEndpoint=null;attempt(threadId);return;
+ const group=event.target.closest?.('g[data-thread]');
+ if(!group)return;
+ const threadId=group.getAttribute('data-thread');
+ if(!threadId||(player.removed||[]).includes(threadId)||animatingThreads.has(threadId))return;
+ selectedEndpoint=null;
+ attempt(threadId);
+}
+function smoothThreadPath(points){
+ if(!points||points.length<2)return '';
+ let d='M '+points[0].x.toFixed(1)+' '+points[0].y.toFixed(1);
+ for(let i=0;i<points.length-1;i++){
+  const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
+  const c1={x:p1.x+(p2.x-p0.x)/6,y:p1.y+(p2.y-p0.y)/6};
+  const c2={x:p2.x-(p3.x-p1.x)/6,y:p2.y-(p3.y-p1.y)/6};
+  d+=' C '+c1.x.toFixed(1)+' '+c1.y.toFixed(1)+' '+c2.x.toFixed(1)+' '+c2.y.toFixed(1)+' '+p2.x.toFixed(1)+' '+p2.y.toFixed(1);
  }
- selectedEndpoint={threadId,endpoint};
- renderState();
+ return d;
 }
 function boardMarkup(p,interactive=false){
  if(!p?.puzzle)return '<div class="mini-empty">لم تبدأ الجولة بعد</div>';
  const q=p.puzzle,removed=new Set(p.removed||[]);
  const defs='<defs><filter id="threadShadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/><feOffset dy="7" dx="2"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+q.threads.map((t,i)=>'<radialGradient id="bubbleGrad'+i+'" cx="28%" cy="22%" r="78%"><stop offset="0%" stop-color="#ffffff"/><stop offset="18%" stop-color="'+t.color+'"/><stop offset="76%" stop-color="'+t.color+'"/><stop offset="100%" stop-color="'+t.color+'"/></radialGradient>').join('')+'</defs>';
  const lines=[...q.threads].sort((a,b)=>(a.layer??0)-(b.layer??0)).filter(t=>!removed.has(t.id)).map(t=>{
-  const i=Number(t.id.replace('t',''))||0,a=q.nodes[t.a],b=q.nodes[t.b],pts=t.points||[a,b],d=pts.map((v,j)=>(j?'L':'M')+v.x.toFixed(1)+' '+v.y.toFixed(1)).join(' ');
-  return '<g data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><path d="'+d+'" fill="none" stroke="#090b18" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/><path d="'+d+'" fill="none" stroke="'+t.color+'" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#threadShadow)"/><path d="'+d+'" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle data-thread="'+t.id+'" data-endpoint="a" cx="'+a.x+'" cy="'+a.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82" pointer-events="none"/><circle data-thread="'+t.id+'" data-endpoint="b" cx="'+b.x+'" cy="'+b.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82" pointer-events="none"/></g>';
+  const i=Number(t.id.replace('t',''))||0,a=q.nodes[t.a],b=q.nodes[t.b],pts=t.points||[a,b],d=smoothThreadPath(pts);
+  return '<g data-thread="'+t.id+'" class="'+(interactive?'thread-hit':'')+'"><path d="'+d+'" fill="none" stroke="#050711" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/><path d="'+d+'" fill="none" stroke="'+t.color+'" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" filter="url(#threadShadow)"/><path d="'+d+'" fill="none" stroke="#ffffff" stroke-opacity=".62" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="'+d+'" fill="none" stroke="transparent" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke"/><circle data-thread="'+t.id+'" data-endpoint="a" cx="'+a.x+'" cy="'+a.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(a.x-7)+'" cy="'+(a.y-9)+'" rx="3.5" ry="2.2" fill="#ffffff" opacity=".82" pointer-events="none"/><circle data-thread="'+t.id+'" data-endpoint="b" cx="'+b.x+'" cy="'+b.y+'" r="'+(selectedEndpoint?.threadId===t.id?18:12)+'" fill="url(#bubbleGrad'+i+')" stroke="#ffffff" stroke-width="'+(selectedEndpoint?.threadId===t.id?5:3)+'"/><ellipse cx="'+(b.x-7)+'" cy="'+(b.y-9)+'" rx="2.5" ry="1.5" fill="#ffffff" opacity=".82" pointer-events="none"/></g>';
  }).join('');
  // Markers are rendered after every thread so even a top thread cannot hide a blocker dot.
  const marks=interactive?q.threads.filter(t=>t.id===lastBlockedThreadId&&!removed.has(t.id)).flatMap(t=>(t.blockerPoints||[]).slice(0,1).map(p=>'<g class="blocker-marker" pointer-events="none"><circle cx="'+p.x+'" cy="'+p.y+'" r="9" fill="#fff0f2" stroke="#ff5364" stroke-width="3"/><circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="#ff5364"/></g>')).join(''):' ';
- return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img" '+(interactive?'onclick="tapEndpoint(event)"':'')+'>'+defs+lines+marks+'</svg>';
+ return '<svg class="board '+(interactive?'active-board':'')+'" viewBox="0 0 1000 700" role="img" '+(interactive?'onclick="tapThread(event)"':'')+'>'+defs+lines+marks+'</svg>';
 }
 function status(s){return({lobby:'غرفة الانتظار',running:'الجولة جارية',paused:'متوقفة مؤقتًا',ended:'انتهى الوقت',timedout:'انتهى الوقت',waiting:'ينتظر',playing:'يفك الخيوط',finished:'أنهى اللغز'})[s]||s}
 function renderLeaderboard(list,target){const ranked=[...list].sort((a,b)=>{const af=a.status==='finished',bf=b.status==='finished';if(af!==bf)return af?-1:1;if(af&&bf)return (a.elapsedMs-b.elapsedMs)||((a.totalErrors??0)-(b.totalErrors??0));const ap=(a.removed||[]).length,bp=(b.removed||[]).length;return bp-ap||((a.totalErrors??a.errors??0)-(b.totalErrors??b.errors??0))||a.name.localeCompare(b.name,'ar')});$(target).innerHTML=ranked.map((p,i)=>'<div class="rank-row '+(i===0&&p.status==='finished'?'rank-first':'')+'"><span class="rank-number">'+(i+1)+'</span><b>'+esc(p.name)+'</b><span class="rank-time">'+(p.status==='finished'?'أنهى · '+fmt(p.elapsedMs):fmt(p.elapsedMs)+' · '+(p.removed||[]).length+' خيط')+'</span><span class="rank-errors">✖ '+(p.totalErrors??p.errors??0)+'</span></div>').join('')||'<p>بانتظار تسجيل اللاعبين.</p>'}
