@@ -213,27 +213,50 @@ function forcedCrossingRoutes(){
     route(-Math.sin(angle),Math.cos(angle),rand(-42,42))
   ];
 }
+function measureRouteCrossings(routes){
+  const pairs=[],participating=new Set();
+  let total=0;
+  for(let i=0;i<routes.length;i++)for(let j=i+1;j<routes.length;j++){
+    const hits=crossings(routes[i],routes[j]);
+    if(!hits.length)continue;
+    pairs.push({i,j,hits});
+    total+=hits.length;
+    participating.add(i);participating.add(j);
+  }
+  return{pairs,total,participating:participating.size};
+}
 export function makePuzzle(n,difficulty="medium"){
   if(!Number.isInteger(n)||n<2||n>100)throw new RangeError("thread count must be 2..100");
   const chosenShape=SHAPE_LIBRARY[Math.floor(Math.random()*SHAPE_LIBRARY.length)];
-  const routes=makeShapeRoutes(n,chosenShape);
-  let hitCount=0;
-  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)hitCount+=crossings(routes[i],routes[j]).length;
-  if(hitCount===0){const forced=forcedCrossingRoutes();routes[0]=forced[0];routes[1]=forced[1];}
+  let routes,pairData,bestScore=-1;
+  const minimumCrossings=n<5?1:Math.ceil(n*.55);
+  const minimumParticipants=Math.min(n,Math.max(2,Math.ceil(n*.45)));
+  // Try a few independently woven layouts and keep the one with the richest
+  // real crossings. This prevents instantly readable, barely-intersecting boards.
+  for(let attempt=0;attempt<3;attempt++){
+    const candidate=makeShapeRoutes(n,chosenShape);
+    const measured=measureRouteCrossings(candidate);
+    const score=measured.total+measured.participating*2;
+    if(score>bestScore){routes=candidate;pairData=measured;bestScore=score;}
+    if(measured.total>=minimumCrossings&&measured.participating>=minimumParticipants)break;
+  }
+  if(!pairData?.total){
+    const forced=forcedCrossingRoutes();
+    routes[0]=forced[0];routes[1]=forced[1];
+    pairData=measureRouteCrossings(routes);
+  }
   // Randomized drawing order determines which strand lies visually on top.
   const order=Array.from({length:n},(_,i)=>i).sort(()=>Math.random()-.5);
   const layerByIndex=new Map(order.map((threadIndex,layer)=>[threadIndex,layer]));
   const threads=routes.map((points,i)=>({id:"t"+i,a:i*2,b:i*2+1,points,color:COLORS[i%COLORS.length],layer:layerByIndex.get(i),blockedBy:[],blockerPoints:[]}));
-  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
-    const hits=crossings(routes[i],routes[j]);
-    if(!hits.length)continue;
+  // Reuse the measured intersections instead of calculating the same pairs twice.
+  for(const {i,j,hits} of pairData.pairs){
     const lower=threads[i].layer<threads[j].layer?threads[i]:threads[j];
     const upper=lower===threads[i]?threads[j]:threads[i];
     if(!lower.blockedBy.includes(upper.id))lower.blockedBy.push(upper.id);
     for(const p of hits)lower.blockerPoints.push({...p,with:upper.id});
   }
   const nodes=threads.flatMap(t=>[t.points[0],t.points[t.points.length-1]]);
-  // Keep endpoint indexes stable and explicit for the client animation.
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
   return{width:1000,height:700,shape:chosenShape.name,outline:[],nodes,threads,crossings:actualCrossings,difficulty};
