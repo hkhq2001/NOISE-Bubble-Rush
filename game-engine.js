@@ -11,38 +11,41 @@ function bezier(a,b,c,d,t){
   return{x:s*s*s*a.x+3*s*s*t*b.x+3*s*t*t*c.x+t*t*t*d.x,y:s*s*s*a.y+3*s*s*t*b.y+3*s*t*t*c.y+t*t*t*d.y};
 }
 function makeRoute(){
-  // Each strand is a one-off organic wandering path. There are no named
-  // silhouettes or reusable shape templates: every board gets fresh anchors.
-  let a=edgePoint(),d=edgePoint(),tries=0;
-  while((distance(a,d)<260 || (Math.abs(a.x-d.x)<70&&Math.abs(a.y-d.y)<70))&&tries++<30)d=edgePoint();
+  // Endpoints belong inside the playfield, as in the Line Tangle reference.
+  // The strand follows a gently wandering corridor between them rather than
+  // jumping between unrelated random coordinates or tracing a preset shape.
+  let a={x:rand(48,952),y:rand(48,652)};
+  let d={x:rand(48,952),y:rand(48,652)};
+  let tries=0;
+  while(distance(a,d)<235&&tries++<40){
+    d={x:rand(48,952),y:rand(48,652)};
+  }
 
+  const dx=d.x-a.x,dy=d.y-a.y,length=Math.hypot(dx,dy)||1;
+  const tangent={x:dx/length,y:dy/length};
+  const normal={x:-tangent.y,y:tangent.x};
   const anchors=[a];
-  const count=8+Math.floor(Math.random()*5); // 8..12 irregular waypoints
-  for(let i=0;i<count;i++){
-    const previous=anchors[anchors.length-1];
-    let candidate=null;
-    // Mostly jump to a fresh random region; sometimes curl back near the
-    // previous waypoint. This creates incidental bends and loops, never icons.
-    for(let attempt=0;attempt<18;attempt++){
-      if(Math.random()<.28){
-        const angle=rand(0,Math.PI*2),radius=rand(75,235);
-        candidate={x:previous.x+Math.cos(angle)*radius,y:previous.y+Math.sin(angle)*radius};
-      }else{
-        candidate={x:rand(65,935),y:rand(65,635)};
-      }
-      candidate.x=Math.max(55,Math.min(945,candidate.x));
-      candidate.y=Math.max(55,Math.min(645,candidate.y));
-      if(distance(previous,candidate)>58){break;}
-    }
-    anchors.push(candidate||{x:rand(65,935),y:rand(65,635)});
+  const count=5+Math.floor(Math.random()*3); // 5..7 smooth bends
+  let previousOffset=rand(-.12,.12)*length;
+
+  for(let i=1;i<=count;i++){
+    const t=i/(count+1);
+    // Correlated offsets make a continuous wandering strand. The offset
+    // changes gradually, so the path feels hand-drawn rather than jagged.
+    const target=rand(-.34,.34)*Math.min(length,520);
+    const offset=previousOffset*.38+target*.62;
+    previousOffset=offset;
+    const alongJitter=rand(-.055,.055)*length;
+    anchors.push({
+      x:a.x+t*dx+normal.x*offset+tangent.x*alongJitter,
+      y:a.y+t*dy+normal.y*offset+tangent.y*alongJitter
+    });
   }
   anchors.push(d);
 
-  // Catmull-Rom interpolation turns the random anchor chain into a continuous,
-  // flowing strand. Slight random tension variation keeps curves from repeating.
+  // Catmull-Rom spline with uniform sampling gives smooth, continuous curves.
   const points=[];
-  const samples=10;
-  const tension=rand(.13,.22);
+  const samples=16;
   for(let i=0;i<anchors.length-1;i++){
     const p0=anchors[Math.max(0,i-1)],p1=anchors[i];
     const p2=anchors[i+1],p3=anchors[Math.min(anchors.length-1,i+2)];
@@ -50,10 +53,7 @@ function makeRoute(){
       const t=step/samples,t2=t*t,t3=t2*t;
       const x=.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
       const y=.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3);
-      points.push({
-        x:Math.max(38,Math.min(962,x+(Math.random()-.5)*tension*12)),
-        y:Math.max(38,Math.min(662,y+(Math.random()-.5)*tension*12))
-      });
+      points.push({x:Math.max(28,Math.min(972,x)),y:Math.max(28,Math.min(672,y))});
     }
   }
   points.push({...d});
