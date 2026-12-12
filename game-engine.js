@@ -10,54 +10,87 @@ function bezier(a,b,c,d,t){
   const s=1-t;
   return{x:s*s*s*a.x+3*s*s*t*b.x+3*s*t*t*c.x+t*t*t*d.x,y:s*s*s*a.y+3*s*s*t*b.y+3*s*t*t*c.y+t*t*t*d.y};
 }
-function makeRoute(){
-  // Endpoints belong inside the playfield, as in the Line Tangle reference.
-  // The strand follows a gently wandering corridor between them rather than
-  // jumping between unrelated random coordinates or tracing a preset shape.
-  let a={x:rand(48,952),y:rand(48,652)};
-  let d={x:rand(48,952),y:rand(48,652)};
-  let tries=0;
-  while(distance(a,d)<235&&tries++<40){
-    d={x:rand(48,952),y:rand(48,652)};
-  }
-
-  const dx=d.x-a.x,dy=d.y-a.y,length=Math.hypot(dx,dy)||1;
-  const tangent={x:dx/length,y:dy/length};
-  const normal={x:-tangent.y,y:tangent.x};
-  const anchors=[a];
-  const count=5+Math.floor(Math.random()*3); // 5..7 smooth bends
-  let previousOffset=rand(-.12,.12)*length;
-
-  for(let i=1;i<=count;i++){
-    const t=i/(count+1);
-    // Correlated offsets make a continuous wandering strand. The offset
-    // changes gradually, so the path feels hand-drawn rather than jagged.
-    const target=rand(-.34,.34)*Math.min(length,520);
-    const offset=previousOffset*.38+target*.62;
-    previousOffset=offset;
-    const alongJitter=rand(-.055,.055)*length;
-    anchors.push({
-      x:a.x+t*dx+normal.x*offset+tangent.x*alongJitter,
-      y:a.y+t*dy+normal.y*offset+tangent.y*alongJitter
-    });
-  }
-  anchors.push(d);
-
-  // Catmull-Rom spline with uniform sampling gives smooth, continuous curves.
-  const points=[];
-  const samples=16;
-  for(let i=0;i<anchors.length-1;i++){
-    const p0=anchors[Math.max(0,i-1)],p1=anchors[i];
-    const p2=anchors[i+1],p3=anchors[Math.min(anchors.length-1,i+2)];
-    for(let step=0;step<samples;step++){
-      const t=step/samples,t2=t*t,t3=t2*t;
+const SHAPE_LIBRARY=[
+  {name:"airplane",strokes:[
+    [[500,105],[490,270],[330,390],[190,420],[180,455],[480,430],[485,575],[420,620],[420,650],[505,625],[590,650],[590,620],[520,575],[520,430],[820,455],[810,420],[670,390],[510,270],[500,105]],
+    [[500,285],[430,355],[330,390]],[[500,285],[570,355],[670,390]],
+    [[490,565],[445,615],[420,620]],[[520,565],[555,615],[590,620]],
+    [[500,110],[540,210],[500,285],[460,210],[500,110]],
+    [[260,410],[390,430],[500,410],[610,430],[740,410]]
+  ]},
+  {name:"bird",strokes:[
+    [[120,430],[235,315],[345,235],[445,305],[500,390],[550,305],[655,235],[765,315],[880,430]],
+    [[120,430],[250,395],[360,365],[470,400],[555,395],[665,365],[780,395],[880,430]],
+    [[430,390],[485,350],[545,360],[590,405],[545,455],[485,460],[430,390]],
+    [[485,460],[455,535],[405,575]],[[545,455],[590,525],[640,560]],
+    [[500,365],[460,270],[395,185]],[[540,365],[585,270],[655,185]],
+    [[420,410],[330,485],[250,520]],[[580,410],[670,485],[750,520]]
+  ]},
+  {name:"dolphin",strokes:[
+    [[140,410],[245,315],[385,275],[540,300],[665,365],[780,385],[860,345],[825,435],[745,480],[620,505],[485,500],[350,470],[235,450],[140,410]],
+    [[390,285],[420,205],[505,150],[535,295]],
+    [[625,360],[700,295],[735,270],[720,380]],
+    [[780,385],[875,320],[850,420],[900,500],[815,455]],
+    [[350,470],[420,530],[510,545],[620,505]],
+    [[250,350],[320,315],[400,310]],[[475,395],[555,415],[640,405]],
+    [[450,480],[500,465],[545,475]]
+  ]},
+  {name:"rose",strokes:[
+    [[500,320],[425,270],[390,200],[435,125],[510,170],[555,115],[630,155],[610,245],[555,305],[500,320]],
+    [[500,320],[410,330],[350,270],[360,205],[420,215],[460,280]],
+    [[500,320],[590,330],[655,275],[650,210],[590,215],[550,280]],
+    [[500,320],[455,390],[490,445],[550,405],[545,345]],
+    [[500,320],[540,365],[585,390],[610,445],[555,465],[505,425]],
+    [[500,320],[495,420],[500,520],[500,625]],
+    [[500,485],[410,430],[315,450],[365,535],[500,555]],
+    [[500,535],[595,455],[690,470],[640,555],[500,575]],
+    [[500,575],[470,620],[450,650]],[[500,575],[535,620],[560,650]]
+  ]},
+  {name:"tree",strokes:[
+    [[500,630],[500,520],[470,430],[500,345],[500,240]],
+    [[500,450],[410,380],[335,300],[260,260]],
+    [[500,425],[590,350],[675,270],[750,230]],
+    [[500,350],[430,275],[410,190],[450,125]],
+    [[500,330],[570,250],[590,165],[550,105]],
+    [[260,260],[300,180],[385,155],[450,125]],
+    [[750,230],[710,150],[625,130],[550,105]],
+    [[335,300],[250,330],[190,290],[220,220]],
+    [[675,270],[760,320],[820,275],[790,205]],
+    [[500,520],[430,575],[380,625]],[[500,520],[570,575],[620,625]]
+  ]}
+];
+function smoothStroke(raw,offset=0){
+  const pts=raw.map(([x,y])=>({x:x+offset,y:y+offset*.23}));
+  const out=[],samples=14;
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    for(let k=0;k<samples;k++){
+      const t=k/samples,t2=t*t,t3=t2*t;
       const x=.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
       const y=.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3);
-      points.push({x:Math.max(28,Math.min(972,x)),y:Math.max(28,Math.min(672,y))});
+      out.push({x:Math.max(28,Math.min(972,x)),y:Math.max(28,Math.min(672,y))});
     }
   }
-  points.push({...d});
-  return points;
+  out.push({...pts[pts.length-1]});
+  return out;
+}
+function makeShapeRoutes(n,shape){
+  const template=shape.strokes;
+  return Array.from({length:n},(_,i)=>{
+    const stroke=template[i%template.length];
+    const repeat=Math.floor(i/template.length);
+    const offset=repeat===0?0:(repeat%2?1:-1)*Math.min(18,repeat*3.2);
+    const route=smoothStroke(stroke,offset);
+    // Small controlled variation preserves the silhouette while making each
+    // stage feel different; no random animal/icon is drawn outside the chosen design.
+    return route.map((p,j)=>{
+      const taper=Math.sin(Math.PI*j/Math.max(1,route.length-1));
+      return{
+        x:Math.max(28,Math.min(972,p.x+(Math.random()-.5)*5*taper)),
+        y:Math.max(28,Math.min(672,p.y+(Math.random()-.5)*5*taper))
+      };
+    });
+  });
 }
 function intersection(a,b,c,d){
   const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y,den=rx*sy-ry*sx;
@@ -96,7 +129,8 @@ function forcedCrossingRoutes(){
 }
 export function makePuzzle(n,difficulty="medium"){
   if(!Number.isInteger(n)||n<2||n>100)throw new RangeError("thread count must be 2..100");
-  const routes=Array.from({length:n},()=>makeRoute());
+  const chosenShape=SHAPE_LIBRARY[Math.floor(Math.random()*SHAPE_LIBRARY.length)];
+  const routes=makeShapeRoutes(n,chosenShape);
   let hitCount=0;
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)hitCount+=crossings(routes[i],routes[j]).length;
   if(hitCount===0){const forced=forcedCrossingRoutes();routes[0]=forced[0];routes[1]=forced[1];}
@@ -116,7 +150,7 @@ export function makePuzzle(n,difficulty="medium"){
   // Keep endpoint indexes stable and explicit for the client animation.
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
-  return{width:1000,height:700,shape:"organic-tangle",outline:[],nodes,threads,crossings:actualCrossings,difficulty};
+  return{width:1000,height:700,shape:chosenShape.name,outline:[],nodes,threads,crossings:actualCrossings,difficulty};
 }
 export function activeBlockerDetails(puzzle,thread,removed=[]){
   const removedSet=removed instanceof Set?removed:new Set(removed);
