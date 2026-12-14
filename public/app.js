@@ -49,7 +49,7 @@ function renderChallenge(p){
   return;
  }
  const intro=c.type==="memory"?'<div class="memory-stage recall"><p class="memory-hidden">اختفى التسلسل! أعد بناءه من ذاكرتك ('+(c.sequenceLength||4)+' ألوان)</p>':'<div class="sequence">'+(c.sequence||[]).map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div>';
- const palette=COLORS.map(v=>'<button style="--tile:'+colorHex(v)+'" onclick="pickColor(\\''+v+'\\')"></button>').join("");
+ const palette=COLORS.map(v=>'<button style="--tile:'+colorHex(v)+'" onclick="pickColor(\''+v+'\')"></button>').join("");
  const progress=c.type==="memory"?'<p class="memory-progress">'+selection.length+' / '+c.sequenceLength+' ألوان</p></div>':'';
  $("challengeArea").innerHTML=intro+'<p>اضغط الألوان بالترتيب الصحيح</p><div class="palette">'+palette+'</div><div class="chosenseq">'+selection.map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div><button onclick="submitAnswer()">تأكيد الإجابة</button>'+progress;
 }
