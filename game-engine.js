@@ -212,7 +212,23 @@ export function makePuzzle(n,difficulty="medium"){
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
   const butterfly=[[[500,330],[390,180],[210,160],[120,300],[165,470],[360,570],[500,720]],[[500,330],[610,180],[790,160],[880,300],[835,470],[640,570],[500,720]],[[500,720],[380,850],[260,1040],[390,1160],[500,1080]],[[500,720],[620,850],[740,1040],[610,1160],[500,1080]],[[500,330],[460,260],[430,190]],[[500,330],[540,260],[570,190]],[[500,330],[500,520],[500,720],[500,900],[500,1080]]];
-  const outline=butterfly.map((stroke,index)=>({points:smoothStroke(stroke),revealThread:"t"+(index%n)}));
+  // Split every butterfly contour into progressive reveal pieces. At high
+  // strand counts, all strands contribute to the silhouette instead of only
+  // the first seven strands revealing seven oversized strokes.
+  const outline=[];
+  const piecesPerStroke=Math.max(1,Math.ceil(n/butterfly.length));
+  let revealIndex=0;
+  for(const stroke of butterfly){
+    const sampled=smoothStroke(stroke,0,16);
+    const pieces=Math.min(piecesPerStroke,Math.max(1,sampled.length-1));
+    for(let part=0;part<pieces;part++){
+      const start=Math.floor(part*(sampled.length-1)/pieces);
+      const end=Math.floor((part+1)*(sampled.length-1)/pieces);
+      const points=sampled.slice(start,Math.max(start+2,end+1));
+      if(points.length>=2)outline.push({points,revealThread:"t"+(revealIndex%n)});
+      revealIndex++;
+    }
+  }
   return{width:1000,height:1800,shape:"butterfly",outline,nodes,threads,crossings:actualCrossings,difficulty};
 }
 export function activeBlockerDetails(puzzle,thread,removed=[]){
