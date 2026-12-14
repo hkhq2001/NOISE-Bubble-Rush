@@ -186,3 +186,9 @@ p,.hint{color:#8b7b6e}
 .active-board .thread-hit circle{stroke:#fffaf1;stroke-width:1.2;filter:none}
 #toast{background:#554238;color:#fff}
 footer{color:#9a8879}
+
+/* Three clear lives, matching the Line Tangle header */
+.player-lives{display:flex;direction:ltr;justify-content:center;align-items:center;gap:12px;margin:4px auto 8px;min-height:30px}
+.life-heart{font-family:Arial,sans-serif;font-size:27px;line-height:1;transition:opacity .2s,transform .2s}
+.life-heart.alive{color:#d94b57;text-shadow:0 1px 0 #fff,0 2px 7px #d94b5744}
+.life-heart.lost{color:#d8cfc4;opacity:.48;transform:scale(.88)}
