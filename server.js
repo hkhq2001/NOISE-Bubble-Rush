@@ -53,4 +53,5 @@ function startRound(res){game.round++;game.challenge=makeChallenge(game.round);g
 const server=http.createServer((q,r)=>handle(q,r).catch(e=>{console.error(e);if(!r.headersSent)fail(r,"حدث خطأ في الخادم",500)})),wss=new WebSocketServer({noServer:true});
 server.on("upgrade",(req,socket,head)=>{if(new URL(req.url,"http://local").pathname!=="/api/live"){socket.destroy();return}wss.handleUpgrade(req,socket,head,ws=>wss.emit("connection",ws,req))});
 wss.on("connection",(ws,req)=>{ws.session=session(req);clients.add(ws);ws.send(JSON.stringify(state(ws.session?.role==="admin")));ws.on("close",()=>clients.delete(ws));ws.on("error",()=>clients.delete(ws))});
+setInterval(()=>{if(game.status==="running")settle()},250).unref();
 server.listen(PORT,"0.0.0.0",()=>console.log("NOISE CHROMA RUSH listening on "+PORT));
