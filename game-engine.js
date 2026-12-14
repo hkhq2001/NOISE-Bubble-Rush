@@ -68,82 +68,34 @@ function smoothStroke(raw,offset=0,sampleCount=14){
       const t=k/samples,t2=t*t,t3=t2*t;
       const x=.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
       const y=.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3);
-      out.push({x:Math.max(28,Math.min(972,x)),y:Math.max(28,Math.min(672,y))});
+      out.push({x:Math.max(28,Math.min(972,x)),y:Math.max(45,Math.min(1755,y))});
     }
   }
   out.push({...pts[pts.length-1]});
   return out;
 }
 function makeShapeRoutes(n,shape){
-  const template=shape.strokes.map(stroke=>smoothStroke(stroke));
-  const randInt=(a,b)=>Math.floor(rand(a,b+1));
-  const samplePath=(path,count,reverse=false)=>{
-    const out=[];
-    for(let k=0;k<count;k++){
-      const t=k/(count-1);
-      const index=Math.max(0,Math.min(path.length-1,Math.round((reverse?1-t:t)*(path.length-1))));
-      const p=path[index],before=path[Math.max(0,index-2)],after=path[Math.min(path.length-1,index+2)];
-      const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
-      const normal={x:-dy/len,y:dx/len};
-      const wobble=rand(-17,17);
-      out.push({x:p.x+normal.x*wobble+rand(-5,5),y:p.y+normal.y*wobble+rand(-5,5)});
-    }
-    return out;
+  const endpoint=()=>{
+    const side=Math.floor(rand(0,4)),u=rand(65,935);
+    return side===0?{x:u,y:55}:side===1?{x:945,y:rand(90,1710)}:side===2?{x:u,y:1745}:{x:55,y:rand(90,1710)};
   };
-  return Array.from({length:n},(_,i)=>{
-    // Every strand travels through several different parts of the same
-    // silhouette. This preserves the recognizable outer idea while creating
-    // many real crossings and multiple blockers per strand.
-    const pieceCount=3+randInt(0,2);
-    const anchors=[];
-    const used=[];
-    for(let piece=0;piece<pieceCount;piece++){
-      let index=randInt(0,template.length-1);
-      if(template.length>2&&used.length<template.length-1){
-        let guard=0;
-        while(used.includes(index)&&guard++<20)index=randInt(0,template.length-1);
-      }
-      used.push(index);
-      const path=template[index];
-      const reverse=Math.random()<.5;
-      const count=randInt(5,8);
-      const fragment=samplePath(path,count,reverse);
-      if(anchors.length){
-        // A broad, smooth bridge between silhouette regions deliberately
-        // weaves across other strands instead of keeping each feature isolated.
-        const from=anchors[anchors.length-1],to=fragment[0];
-        const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy)||1;
-        const normal={x:-dy/len,y:dx/len};
-        const bend=rand(-.32,.32)*Math.min(260,len+180);
-        anchors.push({
-          x:(from.x+to.x)/2+normal.x*bend+rand(-24,24),
-          y:(from.y+to.y)/2+normal.y*bend+rand(-24,24)
-        });
-      }
-      anchors.push(...fragment);
+  const makeRoute=()=>{
+    const a=endpoint(),b=endpoint(),anchors=[a],count=Math.floor(rand(10,15)),phase=rand(0,Math.PI*2);
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,normal={x:-dy/len,y:dx/len},amplitude=rand(90,260);
+    for(let k=1;k<count-1;k++){
+      const t=k/(count-1),wave=Math.sin(t*Math.PI*rand(2.2,4.8)+phase)*amplitude,envelope=.35+.65*Math.sin(Math.PI*t);
+      anchors.push({x:Math.max(65,Math.min(935,a.x+dx*t+normal.x*wave*envelope+rand(-95,95))),y:Math.max(70,Math.min(1730,a.y+dy*t+normal.y*wave*envelope+rand(-110,110)))});
     }
-    // Extra interior detours produce loops and crossovers without drawing
-    // recognizable icons as a single uninterrupted outline.
-    if(anchors.length>=8&&Math.random()<.85){
-      const at=randInt(2,anchors.length-4);
-      const p=anchors[at],q=anchors[at+1];
-      const dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy)||1;
-      const normal={x:-dy/len,y:dx/len};
-      const side=Math.random()<.5?-1:1,loop=rand(35,95)*side;
-      anchors.splice(at+1,0,
-        {x:p.x+dx*.28+normal.x*loop,y:p.y+dy*.28+normal.y*loop},
-        {x:p.x+dx*.72-normal.x*loop*.7,y:p.y+dy*.72-normal.y*loop*.7}
-      );
+    anchors.push(b);
+    const loops=Math.random()<.72?2:1;
+    for(let l=0;l<loops;l++){
+      const at=Math.floor(rand(2,anchors.length-3)),p=anchors[at],q=anchors[at+1],vx=q.x-p.x,vy=q.y-p.y,vl=Math.hypot(vx,vy)||1,nx=-vy/vl,ny=vx/vl,reach=rand(45,125)*(Math.random()<.5?-1:1);
+      anchors.splice(at+1,0,{x:Math.max(55,Math.min(945,p.x+vx*.22+nx*reach)),y:Math.max(55,Math.min(1745,p.y+vy*.22+ny*reach))},{x:Math.max(55,Math.min(945,p.x+vx*.52-nx*reach*.8)),y:Math.max(55,Math.min(1745,p.y+vy*.52-ny*reach*.8))},{x:Math.max(55,Math.min(945,p.x+vx*.82+nx*reach*.35)),y:Math.max(55,Math.min(1745,p.y+vy*.82+ny*reach*.35))});
     }
-    const route=smoothStroke(anchors.map(p=>[p.x,p.y]),0,4);
-    return route.map((p,j)=>{
-      const taper=Math.sin(Math.PI*j/Math.max(1,route.length-1));
-      return{
-        x:Math.max(28,Math.min(972,p.x+(Math.random()-.5)*7*taper)),
-        y:Math.max(28,Math.min(672,p.y+(Math.random()-.5)*7*taper))
-      };
-    });
-  });
+    const sampled=smoothStroke(anchors.map(p=>[p.x,p.y]),0,8);
+    return sampled.map((p,j)=>{const taper=Math.sin(Math.PI*j/Math.max(1,sampled.length-1));return{x:Math.max(45,Math.min(955,p.x+rand(-4,4)*taper)),y:Math.max(45,Math.min(1755,p.y+rand(-4,4)*taper))};});
+  };
+  return Array.from({length:n},makeRoute);
 }
 function intersection(a,b,c,d){
   const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y,den=rx*sy-ry*sx;
@@ -153,7 +105,7 @@ function intersection(a,b,c,d){
   return{x:a.x+t*rx,y:a.y+t*ry};
 }
 function crossings(a,b){
-  const hits=[],cell=28,cols=36,rows=26,grid=new Map();
+  const hits=[],cell=28,cols=36,rows=66,grid=new Map();
   const key=(x,y)=>y*cols+x;
   const clampX=x=>Math.max(0,Math.min(cols-1,Math.floor(x/cell)));
   const clampY=y=>Math.max(0,Math.min(rows-1,Math.floor(y/cell)));
@@ -194,10 +146,10 @@ function crossings(a,b){
   return hits;
 }
 function forcedCrossingRoutes(){
-  const cx=rand(390,610),cy=rand(290,410),angle=rand(0,Math.PI*2);
+  const cx=rand(390,610),cy=rand(760,1040),angle=rand(0,Math.PI*2);
   const boundary=(dx,dy)=>{
     const tx=dx>0?(965-cx)/dx:dx<0?(35-cx)/dx:Infinity;
-    const ty=dy>0?(665-cy)/dy:dy<0?(35-cy)/dy:Infinity;
+    const ty=dy>0?(1765-cy)/dy:dy<0?(35-cy)/dy:Infinity;
     return Math.min(tx>0?tx:Infinity,ty>0?ty:Infinity)*.88;
   };
   const route=(dx,dy,bend)=>{
@@ -259,7 +211,8 @@ export function makePuzzle(n,difficulty="medium"){
   const nodes=threads.flatMap(t=>[t.points[0],t.points[t.points.length-1]]);
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
-  const outline=chosenShape.strokes.map((stroke,index)=>({points:smoothStroke(stroke),revealThread:"t"+(index%n)}));
+  const butterfly=[[[500,330],[390,180],[210,160],[120,300],[165,470],[360,570],[500,720]],[[500,330],[610,180],[790,160],[880,300],[835,470],[640,570],[500,720]],[[500,720],[380,850],[260,1040],[390,1160],[500,1080]],[[500,720],[620,850],[740,1040],[610,1160],[500,1080]],[[500,330],[460,260],[430,190]],[[500,330],[540,260],[570,190]]];
+  const outline=butterfly.map((stroke,index)=>({points:smoothStroke(stroke),revealThread:"t"+(index%n)}));
   return{width:1000,height:700,shape:chosenShape.name,outline,nodes,threads,crossings:actualCrossings,difficulty};
 }
 export function activeBlockerDetails(puzzle,thread,removed=[]){
