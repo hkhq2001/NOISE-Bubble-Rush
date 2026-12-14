@@ -19,7 +19,19 @@ test("generates exact requested thread counts across the supported 2..100 range"
   }
 });
 
-test("hidden silhouette strokes are present and reveal progressively with their assigned strand",()=>{\n  for(const n of [2,3,12,40,100]){\n    const puzzle=makePuzzle(n);\n    assert.ok(puzzle.outline.length>=7);\n    assert.ok(puzzle.outline.every(part=>part.points.length>=2));\n    assert.ok(puzzle.outline.every(part=>Number.isInteger(Number(part.revealThread.slice(1)))&&Number(part.revealThread.slice(1))<n));\n    const assigned=new Set(puzzle.outline.map(part=>part.revealThread));\n    assert.ok(assigned.size>0);\n    assert.equal(puzzle.outline.filter(part=>[...assigned].includes(part.revealThread)).length,puzzle.outline.length);\n  }\n});\n\ntest("crossings are real geometric intersections with consistent upper/lower blockers",()=>{
+test("hidden silhouette strokes are present and reveal progressively with their assigned strand",()=>{
+  for(const n of [2,3,12,40,100]){
+    const puzzle=makePuzzle(n);
+    assert.ok(puzzle.outline.length>=7);
+    assert.ok(puzzle.outline.every(part=>part.points.length>=2));
+    assert.ok(puzzle.outline.every(part=>Number.isInteger(Number(part.revealThread.slice(1)))&&Number(part.revealThread.slice(1))<n));
+    const assigned=new Set(puzzle.outline.map(part=>part.revealThread));
+    assert.ok(assigned.size>0);
+    assert.equal(puzzle.outline.filter(part=>[...assigned].includes(part.revealThread)).length,puzzle.outline.length);
+  }
+});
+
+test("crossings are real geometric intersections with consistent upper/lower blockers",()=>{
   for(let run=0;run<8;run++){
     const puzzle=makePuzzle(24);
     for(const lower of puzzle.threads.filter(t=>t.blockedBy.length)){
