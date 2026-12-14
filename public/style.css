@@ -41,3 +41,29 @@ footer{color:#c5a8e7}
 body.loss-shake{animation:lossShake .38s ease}
 @keyframes lossShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 @media(max-width:520px){.panel{border-radius:24px}.result-card{padding:28px 20px}}
+
+/* Extra COLOR BLAST motion and memory challenge */
+.memory-stage{max-width:520px;margin:18px auto;padding:20px 14px;border:1px solid #a66bdb88;border-radius:20px;background:radial-gradient(ellipse at 50% 0,#6a3ca455,transparent 70%),#17132b;animation:memoryEnter .45s ease both}
+.memory-count{font-size:clamp(17px,4vw,22px);font-weight:900;color:#ffe66d;text-shadow:0 0 15px #ffb347}
+.memory-sequence{gap:clamp(8px,3vw,16px);margin:24px 0}
+.memory-sequence span{width:clamp(36px,10vw,54px);height:clamp(36px,10vw,54px);animation:memoryPulse 1s ease-in-out infinite alternate;box-shadow:0 0 20px color-mix(in srgb,var(--tile) 85%,transparent),0 0 35px color-mix(in srgb,var(--tile) 35%,transparent)}
+.memory-hint,.memory-progress{color:#75e8ff!important;font-weight:800}
+.memory-hidden{font-size:clamp(17px,4vw,21px);font-weight:900;color:#ffe66d!important;animation:memoryBlink 1.1s ease-in-out infinite alternate}
+.memory-stage.recall{animation:recallFlash .65s ease both}
+.memory-stage.recall .palette button{animation:paletteIn .35s ease both}
+.memory-stage.recall .palette button:nth-child(2){animation-delay:.04s}.memory-stage.recall .palette button:nth-child(3){animation-delay:.08s}.memory-stage.recall .palette button:nth-child(4){animation-delay:.12s}.memory-stage.recall .palette button:nth-child(5){animation-delay:.16s}.memory-stage.recall .palette button:nth-child(6){animation-delay:.2s}
+.chosenseq span{animation:colorDrop .22s ease both;box-shadow:0 0 18px color-mix(in srgb,var(--tile) 75%,transparent)}
+.tile{animation:tileAppear .38s cubic-bezier(.2,1.4,.4,1) both}
+.tile:nth-child(3n){animation-delay:.04s}.tile:nth-child(4n){animation-delay:.08s}.tile:nth-child(5n){animation-delay:.12s}
+.result-overlay.win{background:radial-gradient(circle at 50% 45%,#9c49ce66,#100820dd 65%)}
+.result-overlay.loss{background:radial-gradient(circle at 50% 45%,#e84b7955,#100820dd 65%)}
+.result-overlay.win:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 24px,#fff2 25px 26px);animation:winRings 1.4s ease-out both}
+@keyframes memoryEnter{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes memoryPulse{from{transform:translateY(0) scale(1)}to{transform:translateY(-5px) scale(1.06)}}
+@keyframes memoryBlink{from{opacity:.72}to{opacity:1;text-shadow:0 0 20px #ffe16d}}
+@keyframes recallFlash{0%{filter:brightness(2)}100%{filter:brightness(1)}}
+@keyframes paletteIn{from{opacity:0;transform:scale(.55) rotate(-18deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes colorDrop{from{opacity:0;transform:translateY(-9px) scale(.6)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes tileAppear{from{opacity:0;transform:scale(.7) rotate(-7deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes winRings{from{opacity:.8;transform:scale(.6)}to{opacity:0;transform:scale(1.4)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
