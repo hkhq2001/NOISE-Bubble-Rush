@@ -259,7 +259,8 @@ export function makePuzzle(n,difficulty="medium"){
   const nodes=threads.flatMap(t=>[t.points[0],t.points[t.points.length-1]]);
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
-  return{width:1000,height:700,shape:chosenShape.name,outline:[],nodes,threads,crossings:actualCrossings,difficulty};
+  const outline=chosenShape.strokes.map((stroke,index)=>({points:smoothStroke(stroke),revealThread:"t"+(index%n)}));
+  return{width:1000,height:700,shape:chosenShape.name,outline,nodes,threads,crossings:actualCrossings,difficulty};
 }
 export function activeBlockerDetails(puzzle,thread,removed=[]){
   const removedSet=removed instanceof Set?removed:new Set(removed);
