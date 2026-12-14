@@ -17,11 +17,11 @@ function cookies(req){const o={};for(const p of(req.headers.cookie||"").split(";
 const session=req=>sessions.get(cookies(req).noise_session)||null;
 async function body(req){let s="";for await(const c of req){s+=c;if(s.length>1e6)throw Error("body too large")}try{return s?JSON.parse(s):{}}catch{return{}}}
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-function makeChallenge(round){
- const type=(round-1)%4,base=shuffle(COLORS);
- if(type===0){const target=base[0],tiles=Array.from({length:24},(_,i)=>({id:i,color: i<7?target:base[1+Math.floor(Math.random()*(base.length-1))]}));return{type:"tap",title:"التقط اللون",instruction:"اضغط جميع المربعات التي تحمل اللون",target,tiles:shuffle(tiles),answer:tiles.filter(x=>x.color===target).map(x=>x.id).sort((a,b)=>a-b)}}
- if(type===1){const colors=shuffle(COLORS).slice(0,5),odd=colors[0],tiles=Array.from({length:25},(_,i)=>({id:i,color:i===12?odd:colors[1+Math.floor(Math.random()*4)]}));return{type:"odd",title:"اكتشف المختلف",instruction:"اختر المربع المختلف عن بقية المربعات",tiles,answer:12}}
- if(type===2){const sequence=shuffle(COLORS).slice(0,4);return{type:"order",title:"رتّب الألوان",instruction:"اضغط الألوان بالترتيب الظاهر",sequence,answer:sequence}}
+function makeChallenge(round,selectedType="auto"){
+ const type=selectedType==="auto"?["tap","odd","order","memory"][Math.floor(Math.random()*4)]:selectedType,base=shuffle(COLORS);
+ if(type==="tap"){const target=base[0],tiles=Array.from({length:24},(_,i)=>({id:i,color:i<7?target:base[1+Math.floor(Math.random()*(base.length-1))]}));return{type:"tap",title:"التقط اللون",target,instruction:"اللون المطلوب: "+target+" — اضغط جميع المربعات التي تحمله",tiles:shuffle(tiles),answer:tiles.filter(x=>x.color===target).map(x=>x.id).sort((a,b)=>a-b)}}
+ if(type==="odd"){const colors=shuffle(COLORS).slice(0,5),odd=colors[0],tiles=Array.from({length:25},(_,i)=>({id:i,color:i===12?odd:colors[1+Math.floor(Math.random()*4)]}));return{type:"odd",title:"اكتشف المختلف",instruction:"اختر المربع المختلف عن بقية المربعات",tiles,answer:12}}
+ if(type==="order"){const sequence=shuffle(COLORS).slice(0,4);return{type:"order",title:"رتّب الألوان",instruction:"اضغط الألوان بالترتيب الظاهر",sequence,answer:sequence}}
  const sequence=Array.from({length:4},()=>COLORS[Math.floor(Math.random()*COLORS.length)]);return{type:"memory",title:"اختبر ذاكرتك",instruction:"احفظ التسلسل ثم أدخله بالترتيب",sequence,answer:sequence};
 }
 function publicChallenge(){if(!game.challenge)return null;const {answer,...safe}=game.challenge;return safe}
