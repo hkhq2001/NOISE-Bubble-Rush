@@ -211,9 +211,9 @@ export function makePuzzle(n,difficulty="medium"){
   const nodes=threads.flatMap(t=>[t.points[0],t.points[t.points.length-1]]);
   threads.forEach((t,i)=>{t.a=i*2;t.b=i*2+1;});
   const actualCrossings=threads.reduce((sum,t)=>sum+t.blockerPoints.length,0);
-  const butterfly=[[[500,330],[390,180],[210,160],[120,300],[165,470],[360,570],[500,720]],[[500,330],[610,180],[790,160],[880,300],[835,470],[640,570],[500,720]],[[500,720],[380,850],[260,1040],[390,1160],[500,1080]],[[500,720],[620,850],[740,1040],[610,1160],[500,1080]],[[500,330],[460,260],[430,190]],[[500,330],[540,260],[570,190]]];
+  const butterfly=[[[500,330],[390,180],[210,160],[120,300],[165,470],[360,570],[500,720]],[[500,330],[610,180],[790,160],[880,300],[835,470],[640,570],[500,720]],[[500,720],[380,850],[260,1040],[390,1160],[500,1080]],[[500,720],[620,850],[740,1040],[610,1160],[500,1080]],[[500,330],[460,260],[430,190]],[[500,330],[540,260],[570,190]],[[500,330],[500,520],[500,720],[500,900],[500,1080]]];
   const outline=butterfly.map((stroke,index)=>({points:smoothStroke(stroke),revealThread:"t"+(index%n)}));
-  return{width:1000,height:700,shape:chosenShape.name,outline,nodes,threads,crossings:actualCrossings,difficulty};
+  return{width:1000,height:1800,shape:"butterfly",outline,nodes,threads,crossings:actualCrossings,difficulty};
 }
 export function activeBlockerDetails(puzzle,thread,removed=[]){
   const removedSet=removed instanceof Set?removed:new Set(removed);
