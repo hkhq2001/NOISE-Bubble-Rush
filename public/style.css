@@ -157,3 +157,32 @@ input,select{background:linear-gradient(145deg,#101629,#202038);border-color:#6c
 .active-board .thread-hit circle{r:7;stroke:#fffaf1;stroke-width:1.2;filter:none}
 .active-board .thread-hit circle[data-endpoint]{r:8}
 .active-board .thread-hit{filter:none}
+/* Light Line Tangle interface: warm ivory canvas and quiet controls */
+:root{--bg:#f8f4eb;--panel:#fffdf8;--panel2:#f2ede3;--ink:#493b32;--muted:#8b7b6e;--line:#e4dbce;--pink:#a64e59;--blue:#6d8fb5;--green:#6f9b79;--yellow:#c99b43;--purple:#8d79a8}
+body{background:#f8f4eb;color:#493b32}
+header{color:#493b32;padding-top:16px;padding-bottom:12px}
+.brand span,.tag,.eyebrow{color:#9a8879}
+main{max-width:680px;margin:1vh auto;padding:0 12px}
+.panel{background:#fffdf8;border:1px solid #e9e0d4;border-radius:18px;box-shadow:0 5px 22px #57463212;color:#493b32}
+.hero{min-height:260px}.hero h1{color:#554238}.hero h1 em{color:#a64e59}.hero p{color:#89796c}
+button{background:#a64e59;color:#fff;border:1px solid #a64e59;border-radius:12px;box-shadow:none}
+button.soft{background:#f4e9e5;color:#8e4650;border-color:#e4cbc6}
+button.outline,.back{background:transparent;color:#725f51;border-color:#d9cdbf}
+.names button{background:#f5eee5;color:#5d4c40;border-color:#e4d8c9}
+input,select{background:#fff;color:#493b32;border:1px solid #ded2c4;box-shadow:none;border-radius:10px}
+label,h2,h3{color:#59483c}
+p,.hint{color:#8b7b6e}
+.stats,.viewer-head{background:#f6f0e7;border:1px solid #e8ded0;color:#59483c}
+.viewer-head span{color:#8b7b6e}
+.playerline,.rank-row{background:#fffaf3;border:1px solid #e9dfd2;color:#59483c;box-shadow:none}
+.rank-first{background:#f8eedc;border-color:#d7b86c;box-shadow:none}
+.rank-number{background:#ead8b8;color:#59483c;box-shadow:none}
+.rank-time{color:#64816b}.rank-errors{color:#a64e59}
+.board-wrap{margin:12px auto;max-width:min(560px,100%);background:#fffaf1;border:1px solid #e8dfd0;box-shadow:0 5px 18px #57463212;padding:4px}
+.board{display:block;width:100%;height:auto;aspect-ratio:5/9;background:#fffaf1}
+.active-board .thread-hit path:nth-of-type(1){stroke:#776e63;stroke-width:3.2;opacity:.12;filter:none}
+.active-board .thread-hit path:nth-of-type(2){stroke-width:2;filter:none}
+.active-board .thread-hit path:nth-of-type(3){display:block;stroke:transparent;stroke-width:30;pointer-events:stroke;opacity:1;mix-blend-mode:normal}
+.active-board .thread-hit circle{stroke:#fffaf1;stroke-width:1.2;filter:none}
+#toast{background:#554238;color:#fff}
+footer{color:#9a8879}
