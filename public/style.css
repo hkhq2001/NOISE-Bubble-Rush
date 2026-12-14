@@ -67,3 +67,6 @@ body.loss-shake{animation:lossShake .38s ease}
 @keyframes tileAppear{from{opacity:0;transform:scale(.7) rotate(-7deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes winRings{from{opacity:.8;transform:scale(.6)}to{opacity:0;transform:scale(1.4)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+/* Stable tiles during websocket updates */
+.tile,.memory-sequence span,.memory-stage,.memory-stage.recall .palette button,.chosenseq span{animation:none!important}.tile{transition:filter .12s,box-shadow .12s,outline-color .12s!important}.tile:active{filter:brightness(1.25)}.export-ranks{display:block;margin:14px auto;width:100%;max-width:320px}
