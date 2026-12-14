@@ -30,12 +30,28 @@ $("watchRanks").innerHTML=rankHtml();if($("watchRoundRanks"))$("watchRoundRanks"
 if(player){$("roundLabel").textContent='الجولة '+state.round+' / '+state.totalRounds;$("myScore").textContent=player.score+' نقطة · '+(player.status==="answered"?"تم تسجيل إجابتك":"");renderChallenge(player)}
 if(clockTimer)clearInterval(clockTimer);const deadline=Date.now()+state.remainingMs;clockTimer=setInterval(()=>{if(state.status==="running")$("clock").textContent=Math.ceil(Math.max(0,deadline-Date.now())/1000)},200);
 }
-function renderChallenge(p){const c=state.challenge;if(!c)return;$("challengeTitle").textContent=c.title;$("challengeText").textContent=c.type==="tap"?"اللون المطلوب: "+c.target+" — اضغط كل المربعات بهذا اللون":c.instruction;
-if(state.status!=="running"||p.status!=="playing"){$("challengeArea").innerHTML="";$("answerStatus").textContent=state.status==="intermission"?"انتهت الجولة. ترتيب المتأهلين يظهر أدناه.":p.status==="answered"?"تم تسجيل إجابتك!":"بانتظار بدء الجولة";return}
-$("answerStatus").textContent="";
-if(c.type==="tap"||c.type==="odd")$("challengeArea").innerHTML='<div class="tiles '+c.type+'">'+c.tiles.map(t=>'<button class="tile '+(selection.includes(t.id)?"chosen":"")+'" style="--tile:'+colorHex(t.color)+'" onclick="pickTile('+t.id+')"></button>').join("")+'</div><button onclick="submitAnswer()">تأكيد الإجابة</button>';
-else if(c.type==="memory"&&c.phase==="preview")$("challengeArea").innerHTML='<div class="memory-stage preview"><p class="memory-count">احفظ ترتيب الألوان قبل اختفائها</p><div class="sequence memory-sequence">'+(c.sequence||[]).map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div><p class="memory-hint">استعد… ستختفي الألوان تلقائيًا</p></div>';
-else {$("challengeArea").innerHTML=(c.type==="memory"?'<div class="memory-stage recall"><p class="memory-hidden">اختفى التسلسل! أعد بناءه من ذاكرتك ('+(c.sequenceLength||4)+' ألوان)</p>':'<div class="sequence">'+(c.sequence||[]).map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div>')+'<p>اضغط الألوان بالترتيب الصحيح</p><div class="palette">'+COLORS.map(v=>'<button style="--tile:'+colorHex(v)+'" onclick="pickColor(\''+v+'\')"></button>').join("")+'</div><div class="chosenseq">'+selection.map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div><button onclick="submitAnswer()">تأكيد الإجابة</button>'+(c.type==="memory"?'<p class="memory-progress">'+selection.length+' / '+c.sequenceLength+' ألوان</p></div>':'') );}
+function renderChallenge(p){
+ const c=state.challenge;if(!c)return;
+ $("challengeTitle").textContent=c.title;
+ $("challengeText").textContent=c.type==="tap"?"اللون المطلوب: "+c.target+" — اضغط كل المربعات بهذا اللون":c.instruction;
+ if(state.status!=="running"||p.status!=="playing"){
+  $("challengeArea").innerHTML="";
+  $("answerStatus").textContent=state.status==="intermission"?"انتهت الجولة. ترتيب المتأهلين يظهر أدناه.":p.status==="answered"?"تم تسجيل إجابتك!":"بانتظار بدء الجولة";
+  return;
+ }
+ $("answerStatus").textContent="";
+ if(c.type==="tap"||c.type==="odd"){
+  $("challengeArea").innerHTML='<div class="tiles '+c.type+'">'+c.tiles.map(t=>'<button class="tile '+(selection.includes(t.id)?"chosen":"")+'" style="--tile:'+colorHex(t.color)+'" onclick="pickTile('+t.id+')"></button>').join("")+'</div><button onclick="submitAnswer()">تأكيد الإجابة</button>';
+  return;
+ }
+ if(c.type==="memory"&&c.phase==="preview"){
+  $("challengeArea").innerHTML='<div class="memory-stage preview"><p class="memory-count">احفظ ترتيب الألوان قبل اختفائها</p><div class="sequence memory-sequence">'+(c.sequence||[]).map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div><p class="memory-hint">استعد… ستختفي الألوان تلقائيًا</p></div>';
+  return;
+ }
+ const intro=c.type==="memory"?'<div class="memory-stage recall"><p class="memory-hidden">اختفى التسلسل! أعد بناءه من ذاكرتك ('+(c.sequenceLength||4)+' ألوان)</p>':'<div class="sequence">'+(c.sequence||[]).map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div>';
+ const palette=COLORS.map(v=>'<button style="--tile:'+colorHex(v)+'" onclick="pickColor(\\''+v+'\\')"></button>').join("");
+ const progress=c.type==="memory"?'<p class="memory-progress">'+selection.length+' / '+c.sequenceLength+' ألوان</p></div>':'';
+ $("challengeArea").innerHTML=intro+'<p>اضغط الألوان بالترتيب الصحيح</p><div class="palette">'+palette+'</div><div class="chosenseq">'+selection.map(v=>'<span style="--tile:'+colorHex(v)+'"></span>').join("")+'</div><button onclick="submitAnswer()">تأكيد الإجابة</button>'+progress;
 }
 async function pushProgress(){try{await api("/api/player/progress",{method:"POST",body:JSON.stringify({selection,progress:selection.length})})}catch{}}
 function pickTile(id){if(answered)return;const c=state.challenge;if(c.type==="odd")selection=[id];else selection=selection.includes(id)?selection.filter(x=>x!==id):[...selection,id];renderChallenge(player);pushProgress()}
